@@ -4,10 +4,10 @@
 
 **在手机上远程访问你的 Claude Code 工作区：会话、对话、终端、文件。**
 
-[![GitHub stars](https://img.shields.io/github/stars/leslie89757/claude-panel-mobile?style=social)](https://github.com/leslie89757/claude-panel-mobile/stargazers)
+[![GitHub stars](https://img.shields.io/github/stars/leslie89757/claude-panel?style=social)](https://github.com/leslie89757/claude-panel/stargazers)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/leslie89757/claude-panel-mobile?display_name=tag&label=release)](https://github.com/leslie89757/claude-panel-mobile/releases)
-[![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/leslie89757/claude-panel-mobile)
+[![Release](https://img.shields.io/github/v/release/leslie89757/claude-panel?display_name=tag&label=release)](https://github.com/leslie89757/claude-panel/releases)
+[![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/leslie89757/claude-panel)
 
 <img src="docs/screenshots/android-chat.png" width="34%" alt="Android 会话页">
 <img src="docs/screenshots/android-settings.png" width="34%" alt="Android Bridge 设置">
@@ -39,7 +39,7 @@ Claude Panel Mobile 是一个 Android 远程客户端：手机通过 `claude-bri
 
 ## 下载
 
-- **[Android APK](https://github.com/leslie89757/claude-panel-mobile/releases/latest)** — Android 8.0+，debug 签名预览包。
+- **[Android APK](https://github.com/leslie89757/claude-panel/releases/latest)** — Android 8.0+，debug 签名预览包。
 - 从源码构建：见下方“Android 构建”。
 
 ## 快速开始
