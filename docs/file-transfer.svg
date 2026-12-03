@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="660" viewBox="0 0 1200 660">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6B7280"/>
+    </marker>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#1F2430" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="660" fill="#F6F6FA"/>
+  <text x="48" y="56" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="30" font-weight="700" fill="#1F2430">文件管理与 Mac ↔ 手机互传</text>
+  <text x="48" y="84" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="15" fill="#6B7280">手机不直接访问 VM。所有文件操作都经过你自己的 claude-bridge，TLS + token 鉴权。</text>
+
+  <!-- Phone -->
+  <rect x="40" y="115" width="350" height="450" rx="22" fill="#FFFFFF" stroke="#D8D8E6" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="68" y="148" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="12" font-weight="700" letter-spacing="1.2" fill="#6C5CE7">ANDROID 手机</text>
+
+  <rect x="68" y="170" width="294" height="125" rx="14" fill="#EAF2FF" stroke="#3B82F6" stroke-width="1.3"/>
+  <text x="88" y="200" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="700" fill="#1D4ED8">本机文件</text>
+  <text x="88" y="224" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="12" fill="#3B6098">App 专属目录 / SAF 子树</text>
+  <text x="88" y="244" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="12" fill="#3B6098">可选所有文件访问：Download、Documents</text>
+  <text x="88" y="264" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#6B7280">DCIM、Pictures；或 SAF 子树</text>
+
+  <rect x="68" y="315" width="294" height="125" rx="14" fill="#F3F0FF" stroke="#6C5CE7" stroke-width="1.3"/>
+  <text x="88" y="345" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="700" fill="#2D247F">远程 Mac 文件</text>
+  <text x="88" y="369" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="12" fill="#5148A8">浏览 Mac 主目录，显示对应 VM 路径</text>
+  <text x="88" y="389" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="12" fill="#5148A8">项目目录 / 系统目录两个 Tab</text>
+  <text x="88" y="409" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#6B7280">会话附件默认跳到当前项目目录</text>
+
+  <rect x="68" y="460" width="294" height="78" rx="12" fill="#FAFAFD" stroke="#E2E2EC" stroke-width="1"/>
+  <text x="88" y="486" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="12" font-weight="700" fill="#1F2430">体验重点</text>
+  <text x="88" y="507" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#5B6472">上传/下载进度、同名冲突确认、路径可复制</text>
+  <text x="88" y="525" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#5B6472">文件不经过第三方云，只走自己的 bridge</text>
+
+  <!-- Bridge -->
+  <rect x="430" y="160" width="300" height="360" rx="22" fill="#E8F7F1" stroke="#27AE60" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="458" y="193" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="12" font-weight="700" letter-spacing="1.2" fill="#166534">CLAUDE-BRIDGE</text>
+  <text x="458" y="220" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="15" font-weight="700" fill="#166534">HTTPS + token</text>
+  <text x="458" y="242" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#2F7D57">/api/files 列表</text>
+  <text x="458" y="260" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#2F7D57">/api/files/download 下载</text>
+  <text x="458" y="278" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#2F7D57">/api/files/upload 流式上传</text>
+  <text x="458" y="312" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#2F7D57">路径白名单 + realpath 校验</text>
+  <text x="458" y="330" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#2F7D57">文件名 basename，阻止目录穿越</text>
+  <text x="458" y="348" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#2F7D57">临时文件 + fsync + rename</text>
+  <text x="458" y="366" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#2F7D57">单文件上限 512 MB</text>
+  <text x="458" y="400" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="12" font-weight="700" fill="#1F2430">路径映射</text>
+  <text x="458" y="422" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#2F7D57">Mac 主目录 ⇄ VM 共享目录</text>
+  <text x="458" y="442" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="10.5" fill="#6B7280">/Users/&lt;user&gt; ⇄ /Volumes/My Shared Files/Home</text>
+  <text x="458" y="468" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#2F7D57">附件上传后插入对应 VM 路径</text>
+  <text x="458" y="490" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#2F7D57">手机只保存 bridge token，不保存 Claude 登录</text>
+
+  <!-- Mac -->
+  <rect x="790" y="130" width="370" height="390" rx="22" fill="#FFFFFF" stroke="#D8D8E6" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="818" y="163" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="12" font-weight="700" letter-spacing="1.2" fill="#E67E22">MAC 宿主机 / VM 共享区</text>
+  <rect x="818" y="185" width="314" height="90" rx="12" fill="#FFF8F0" stroke="#F0C9A8" stroke-width="1"/>
+  <text x="838" y="214" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="15" font-weight="700" fill="#B45309">Mac 主目录</text>
+  <text x="838" y="238" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#7C6A58">项目目录、文档、图片、下载</text>
+  <text x="838" y="258" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#7C6A58">bridge 的允许访问根目录</text>
+
+  <rect x="818" y="295" width="314" height="110" rx="12" fill="#FFF8F0" stroke="#F0C9A8" stroke-width="1"/>
+  <text x="838" y="324" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="15" font-weight="700" fill="#B45309">Parallels 共享目录</text>
+  <text x="838" y="348" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#7C6A58">/Volumes/My Shared Files/Home</text>
+  <text x="838" y="368" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#7C6A58">Claude Code 在 VM 内使用的路径</text>
+  <text x="838" y="388" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#7C6A58">手机端显示并复制这个 VM 路径</text>
+
+  <rect x="818" y="425" width="314" height="70" rx="12" fill="#FAFAFD" stroke="#E2E2EC" stroke-width="1"/>
+  <text x="838" y="450" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" font-weight="700" fill="#1F2430">文件操作不直接碰 VM shell</text>
+  <text x="838" y="470" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#5B6472">只是对共享目录做受控的文件读写</text>
+
+  <!-- Arrows -->
+  <line x1="362" y1="230" x2="430" y2="230" stroke="#6B7280" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="370" y="218" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#6B7280">上传 / 附件</text>
+  <line x1="430" y1="300" x2="362" y2="300" stroke="#6B7280" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="370" y="288" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#6B7280">下载 / 列表</text>
+  <line x1="730" y1="340" x2="790" y2="340" stroke="#6B7280" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="744" y="328" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#6B7280">受控读写</text>
+
+  <text x="48" y="625" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="#8A93A3">文件在手机本机、Mac 主目录和 Parallels 共享目录之间流转；bridge 负责鉴权、路径校验、流式传输和冲突处理。</text>
+</svg>
