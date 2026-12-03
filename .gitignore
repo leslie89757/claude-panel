@@ -1,0 +1,13 @@
+.DS_Store
+*.log
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/**/*.iml
+bridge/.venv/
+bridge/tls/
+bridge/**/__pycache__/
+bridge/**/*.pyc
+dist/

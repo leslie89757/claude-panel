@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="stylesheet" href="xterm.css">
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #0b0e14; overflow: hidden; }
+  #terminal { position: absolute; inset: 0 0 44px 0; padding: 4px 2px 0 6px; }
+  #terminal .xterm { height: 100%; }
+  #keys {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 44px;
+    display: flex; align-items: center; gap: 6px; padding: 0 8px;
+    background: #11151f; border-top: 1px solid rgba(255,255,255,.08);
+    box-sizing: border-box; overflow-x: auto;
+  }
+  #keys button {
+    flex: 0 0 auto; height: 28px; padding: 0 10px; border-radius: 7px;
+    border: 1px solid rgba(255,255,255,.10); background: rgba(255,255,255,.04);
+    color: #cfd3dc; font: 11px -apple-system, "SF Pro Text", sans-serif;
+  }
+  #keys button:active { background: rgba(120,110,255,.25); }
+  #status {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+    padding: 5px 10px; border-radius: 999px; background: rgba(20,24,34,.92);
+    color: #b9bdc7; font: 11px -apple-system, "SF Pro Text", sans-serif;
+    border: 1px solid rgba(255,255,255,.10); pointer-events: none;
+    transition: opacity .2s; z-index: 5;
+  }
+  #status.hidden { opacity: 0; }
+</style>
+</head>
+<body>
+<div id="terminal"></div>
+<div id="keys">
+  <button data-key="pgup">PgUp</button>
+  <button data-key="pgdn">PgDn</button>
+  <button data-key="esc">Esc</button>
+  <button data-key="tab">Tab</button>
+  <button data-key="ctrl-c">Ctrl+C</button>
+  <button data-key="enter">Enter</button>
+</div>
+<div id="status">正在连接…</div>
+<script src="xterm.js"></script>
+<script src="addon-fit.js"></script>
+<script>
+(function () {
+  let term = null;
+  let fit = null;
+  let ws = null;
+  let closedByUs = false;
+
+  const statusEl = document.getElementById('status');
+  function setStatus(text, hide) {
+    if (!text) { statusEl.classList.add('hidden'); return; }
+    statusEl.textContent = text;
+    statusEl.classList.remove('hidden');
+    if (hide) setTimeout(() => statusEl.classList.add('hidden'), 1800);
+  }
+
+  function sendInput(text) {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(new TextEncoder().encode(text));
+  }
+
+  function sendControl(obj) {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify(obj));
+  }
+
+  function makeTerminal() {
+    if (term) { try { term.dispose(); } catch (e) {} term = null; }
+    term = new Terminal({
+      cursorBlink: true,
+      cursorStyle: 'bar',
+      fontSize: 13,
+      lineHeight: 1.15,
+      scrollback: 8000,
+      allowProposedApi: true,
+      fontFamily: 'Menlo, Monaco, "SF Mono", "Cascadia Mono", monospace',
+      theme: {
+        background: '#0b0e14', foreground: '#e6e8ef',
+        cursor: '#8b87ff', selectionBackground: 'rgba(120,110,255,.35)',
+        black: '#1c202b', red: '#ff6b81', green: '#5ad18a', yellow: '#f0c36a',
+        blue: '#6aa8ff', magenta: '#c792ff', cyan: '#63d8d8', white: '#e6e8ef',
+        brightBlack: '#5b6273', brightRed: '#ff8b9c', brightGreen: '#7be3a6',
+        brightYellow: '#ffd68a', brightBlue: '#8bc0ff', brightMagenta: '#d9b0ff',
+        brightCyan: '#8cecec', brightWhite: '#ffffff'
+      }
+    });
+    fit = new FitAddon.FitAddon();
+    term.loadAddon(fit);
+    term.open(document.getElementById('terminal'));
+    fit.fit();
+    term.focus();
+    term.onData(data => sendInput(data));
+    term.onResize(({ rows, cols }) => sendControl({ type: 'resize', rows, cols }));
+    window.addEventListener('resize', () => { if (fit) setTimeout(() => fit.fit(), 40); });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', () => { if (fit) setTimeout(() => fit.fit(), 80); });
+    }
+  }
+
+  window.startTerminal = function (wsUrl, token, title) {
+    closedByUs = false;
+    makeTerminal();
+    if (title) document.title = title;
+    setStatus('正在连接…');
+    try { if (ws) ws.close(); } catch (e) {}
+    ws = new WebSocket(wsUrl);
+    ws.binaryType = 'arraybuffer';
+
+    ws.onopen = function () {
+      ws.send(JSON.stringify({ type: 'auth', token: token }));
+      ws.send(JSON.stringify({ type: 'resize', rows: term.rows, cols: term.cols }));
+      setStatus('', true);
+      term.focus();
+    };
+
+    ws.onmessage = function (event) {
+      if (typeof event.data === 'string') {
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg.type === 'error') {
+            term.writeln('\r\n\x1b[31m[bridge] ' + msg.message + '\x1b[0m');
+          } else if (msg.type === 'exit') {
+            term.writeln('\r\n\x1b[90m[会话已结束]\x1b[0m');
+            if (msg.stderr) term.writeln('\x1b[31m' + msg.stderr + '\x1b[0m');
+          }
+        } catch (e) {}
+        return;
+      }
+      term.write(new Uint8Array(event.data));
+    };
+
+    ws.onclose = function (event) {
+      if (!closedByUs) {
+        setStatus(event.code === 4401 ? '认证失败' : '连接已断开');
+        term.writeln('\r\n\x1b[90m[连接已断开]\x1b[0m');
+      }
+    };
+
+    ws.onerror = function () { setStatus('连接错误'); };
+  };
+
+  window.closeTerminal = function () {
+    closedByUs = true;
+    sendControl({ type: 'close' });
+    try { if (ws) ws.close(); } catch (e) {}
+  };
+
+  window.addEventListener('beforeunload', function () {
+    closedByUs = true;
+    try { sendControl({ type: 'close' }); if (ws) ws.close(); } catch (e) {}
+  });
+
+  document.querySelectorAll('#keys button').forEach(function (button) {
+    button.addEventListener('click', function (event) {
+      event.preventDefault();
+      const key = button.getAttribute('data-key');
+      const map = {
+        'pgup': '\x1b[5~', 'pgdn': '\x1b[6~', 'esc': '\x1b',
+        'tab': '\t', 'ctrl-c': '\x03', 'enter': '\r'
+      };
+      sendInput(map[key] || '');
+      if (term) term.focus();
+    });
+  });
+})();
+</script>
+</body>
+</html>
