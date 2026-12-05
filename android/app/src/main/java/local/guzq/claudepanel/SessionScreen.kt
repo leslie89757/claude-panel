@@ -405,7 +405,7 @@ fun SessionScreen(vm: AppViewModel, onBack: () -> Unit) {
     val headerTitle = vm.timeline?.displayTitle?.takeIf { it.isNotBlank() }
         ?: target.title
 
-    val canChat = socketReady && !sending && vm.timeline?.active != true && !terminalStarted
+    val canChat = socketReady && !sending && !terminalStarted
     val sendMessage: () -> Unit = {
         val text = input.trim()
         if (text.isNotEmpty() && canChat) {
@@ -463,17 +463,6 @@ fun SessionScreen(vm: AppViewModel, onBack: () -> Unit) {
                         containerColor = MaterialTheme.colorScheme.background
                     )
                 )
-                ModeSwitch(
-                    mode = mode,
-                    onChat = {
-                        if (mode == MODE_TERMINAL) {
-                            hideKeyboard()
-                            mode = MODE_CHAT
-                            if (terminalStarted) vm.refreshTimeline()
-                        }
-                    },
-                    onTerminal = openTerminal
-                )
             }
         }
     ) { padding ->
@@ -482,18 +471,6 @@ fun SessionScreen(vm: AppViewModel, onBack: () -> Unit) {
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            if (terminalStarted) {
-                TerminalWebView(
-                    wsUrl = wsUrl,
-                    token = vm.token,
-                    title = headerTitle,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .imePadding()
-                        .alpha(if (mode == MODE_TERMINAL) 1f else 0f),
-                    onCreated = { webView = it }
-                )
-            }
             if (mode == MODE_CHAT) {
                 Column(
                     modifier = Modifier
@@ -1045,7 +1022,7 @@ private fun ChatComposer(
                         when {
                             active -> {
                                 if (terminalRunning) "终端运行中，请切到终端继续"
-                                else "会话正在别处运行，只能查看"
+                                else "会话在桌面端运行，发送会写入共享终端"
                             }
                             connecting -> "正在连接桥接服务…"
                             sending -> "Claude 正在回复…"

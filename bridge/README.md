@@ -45,7 +45,7 @@ Token 自动生成在 `~/.claude-panel-bridge/token`（0600），可以用：
 - `GET /api/files?path=$HOME` — 列出 Mac 主目录（映射到 VM 共享目录）
 - `GET /api/files/download?path=$HOME/...` — 下载文件
 - `POST /api/files/upload?dir=$HOME/...&name=...&overwrite=false` — 原始字节上传，目录不存在会自动创建
-- `WS /ws/terminal?mode=new|continue|resume|fork|fork_at&cwd=...&resume_id=...&force=0|1`
+- `WS /ws/terminal?mode=new&cwd=...&rows=24&cols=80` — 仅允许手机新建会话时启动 CLI
 - `WS /ws/chat?file=<transcript>&cwd=<vm-path>&skip=true`
 
 WebSocket 建立后必须先发送一条文本认证消息：
@@ -61,7 +61,7 @@ WebSocket 建立后必须先发送一条文本认证消息：
 - 服务端二进制消息 = 终端原始输出
 - 服务端文本消息 = `{"type":"exit",...}` / `{"type":"error",...}`
 
-`mode=resume` 默认会先检查会话是否正在运行；如果 active 且没有 `force=1`，直接返回错误，避免两个进程同时写同一份 transcript。手机端在用户确认「仍在终端打开」后才会带 `force=1`。
+已有会话不再允许从手机启动终端。手机对话页的输入通过共享 PTY 写入电脑端已运行的 CLI；没有共享终端时返回只读错误，不会启动第二个进程。
 
 ### 原生对话 `/ws/chat`
 
@@ -90,7 +90,7 @@ WebSocket 建立后必须先发送一条文本认证消息：
 
 - Token 不放进 URL；WebSocket 使用首包认证，避免出现在访问日志里。
 - 只允许 `cwd` 位于 `$HOME` 或 `/Volumes/My Shared Files` 下。
-- 终端模式只允许 new / continue / resume / fork / fork_at，没有任意 shell 接口。
+- 终端模式只允许 `new`（手机新建会话），没有任意 shell 接口。
 - 文件 API 只允许 `$HOME`（Mac 主目录，对应 VM 的 `/Volumes/My Shared Files/Home`）；`realpath` 校验阻止 `..` 和跳出根目录的符号链接；上传文件名会取 basename，单文件上限 512 MB。
 - TLS 证书由 App 固定信任；frp 只负责 TCP 隧道，TLS 在 Mac 上终结。
 

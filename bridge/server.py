@@ -356,6 +356,40 @@ def pty_arguments(config: Dict[str, Any]) -> List[str]:
     ]
 
 
+def shared_send_arguments(key: str, text: str) -> List[str]:
+    config = {
+        "cmd": [],
+        "cwd": GUEST_HOME,
+        "rows": 24,
+        "cols": 80,
+        "env": GUEST_ENV,
+        "broker_key": key,
+        "send_text": text,
+    }
+    return pty_arguments(config)
+
+
+async def send_shared_prompt(key: str, text: str) -> bool:
+    if not re.fullmatch(r"[A-Za-z0-9-]{8,64}", key or ""):
+        return False
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *shared_send_arguments(key, text),
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        _, stderr = await asyncio.wait_for(proc.communicate(), timeout=10)
+        if proc.returncode != 0:
+            message = (stderr or b"").decode("utf-8", "replace").strip()
+            print(f"[bridge] shared send failed: {message}", flush=True)
+            return False
+        return True
+    except Exception as exc:
+        print(f"[bridge] shared send error: {exc}", flush=True)
+        return False
+
+
 async def write_frame(
     writer: asyncio.StreamWriter, kind: int, payload: bytes = b""
 ) -> None:
@@ -756,6 +790,18 @@ async def terminal(
             pass
         return
 
+    if mode != "new":
+        await websocket.send_text(
+            json.dumps(
+                {
+                    "type": "error",
+                    "message": "手机端只允许在新建会话时启动 CLI；已有会话请使用对话视图。",
+                }
+            )
+        )
+        await websocket.close()
+        return
+
     async with _sessions_lock:
         if _active_sessions >= MAX_SESSIONS:
             await websocket.send_text(
@@ -779,15 +825,10 @@ async def terminal(
             mode = "resume"
 
         cmd = build_command(mode, skip)
+        attach_only = False
         if mode in ("resume", "fork"):
             if not re.fullmatch(r"[A-Za-z0-9-]{8,64}", resume_id or ""):
                 raise ValueError("invalid resume session id")
-            if mode == "resume" and not force:
-                active = await run_in_threadpool(vm_query, "active")
-                if isinstance(active, dict) and resume_id in active:
-                    raise ValueError(
-                        "会话正在运行，请先关闭原面板；如需强制新进程请使用 force=1"
-                    )
             cmd += ["--resume", resume_id]
             if mode == "fork":
                 cmd.append("--fork-session")
@@ -795,12 +836,26 @@ async def terminal(
             raise ValueError("unknown terminal mode")
 
         cwd = normalize_cwd(cwd)
+        if mode == "new":
+            broker_key = str(uuid.uuid4()).lower()
+            cmd += ["--session-id", broker_key]
+        elif mode == "resume":
+            broker_key = resume_id
+            active = await run_in_threadpool(vm_query, "active")
+            attach_only = isinstance(active, dict) and resume_id in active
+        elif mode == "continue":
+            broker_key = "continue:" + cwd
+        else:
+            broker_key = "fork:" + resume_id + ":" + str(uuid.uuid4())
+
         config = {
             "cmd": cmd,
             "cwd": cwd,
             "rows": max(1, min(rows, 200)),
             "cols": max(1, min(cols, 400)),
             "env": GUEST_ENV,
+            "broker_key": broker_key,
+            "attach_only": attach_only,
         }
 
         print(f"[bridge] terminal start mode={mode} cwd={cwd}", flush=True)
@@ -960,66 +1015,33 @@ async def chat(
                 await send_json(websocket, {"type": "error", "message": "prompt too long"})
                 continue
 
-            cancel_event = asyncio.Event()
-            turn_task = asyncio.create_task(
-                run_chat_turn(websocket, file, cwd, skip, prompt, cancel_event)
-            )
-            receive_task = asyncio.create_task(websocket.receive())
-            try:
-                while True:
-                    done, _ = await asyncio.wait(
-                        {turn_task, receive_task},
-                        return_when=asyncio.FIRST_COMPLETED,
+            session_id = os.path.splitext(os.path.basename(file))[0]
+            active = await run_in_threadpool(vm_query, "active")
+            if isinstance(active, dict) and session_id in active:
+                sent = await send_shared_prompt(session_id, prompt)
+                if not sent:
+                    await send_json(
+                        websocket,
+                        {
+                            "type": "error",
+                            "message": "会话正在别处运行，且没有接入共享终端；请先在电脑端面板打开该会话。",
+                        },
                     )
-                    if turn_task in done:
-                        receive_task.cancel()
-                        await asyncio.gather(receive_task, return_exceptions=True)
-                        exc = turn_task.exception()
-                        if exc is not None:
-                            await send_json(
-                                websocket, {"type": "error", "message": str(exc)}
-                            )
-                        break
+                    await send_json(websocket, {"type": "turn_end", "code": 1})
+                    continue
+                await send_json(websocket, {"type": "start", "model": ""})
+                await send_json(websocket, {"type": "result", "is_error": False, "result": ""})
+                await send_json(websocket, {"type": "turn_end", "code": 0})
+                continue
 
-                    incoming = receive_task.result()
-                    if incoming["type"] == "websocket.disconnect":
-                        cancel_event.set()
-                        try:
-                            await asyncio.wait_for(turn_task, timeout=12)
-                        except Exception:
-                            turn_task.cancel()
-                            await asyncio.gather(turn_task, return_exceptions=True)
-                        return
-
-                    text = incoming.get("text") or ""
-                    data: Dict[str, Any] = {}
-                    if text:
-                        try:
-                            data = json.loads(text)
-                        except json.JSONDecodeError:
-                            data = {}
-                    if data.get("type") == "cancel":
-                        cancel_event.set()
-                        try:
-                            await asyncio.wait_for(turn_task, timeout=12)
-                        except Exception:
-                            turn_task.cancel()
-                            await asyncio.gather(turn_task, return_exceptions=True)
-                        await send_json(websocket, {"type": "cancelled"})
-                        break
-                    if data.get("type") == "prompt":
-                        await send_json(
-                            websocket,
-                            {"type": "error", "message": "正在回复，请稍候"},
-                        )
-                    receive_task = asyncio.create_task(websocket.receive())
-            finally:
-                if not turn_task.done():
-                    turn_task.cancel()
-                    await asyncio.gather(turn_task, return_exceptions=True)
-                if not receive_task.done():
-                    receive_task.cancel()
-                    await asyncio.gather(receive_task, return_exceptions=True)
+            await send_json(
+                websocket,
+                {
+                    "type": "error",
+                    "message": "该会话未在共享终端中运行；请在电脑端面板打开它，或在手机上新建会话。",
+                },
+            )
+            await send_json(websocket, {"type": "turn_end", "code": 1})
     except WebSocketDisconnect:
         pass
     except Exception as exc:
