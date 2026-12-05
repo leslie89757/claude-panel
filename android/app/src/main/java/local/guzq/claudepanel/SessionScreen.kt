@@ -405,7 +405,7 @@ fun SessionScreen(vm: AppViewModel, onBack: () -> Unit) {
     val headerTitle = vm.timeline?.displayTitle?.takeIf { it.isNotBlank() }
         ?: target.title
 
-    val canChat = socketReady && !sending && !terminalStarted
+    val canChat = socketReady && !sending && vm.timeline?.active == true
     val sendMessage: () -> Unit = {
         val text = input.trim()
         if (text.isNotEmpty() && canChat) {
@@ -717,7 +717,7 @@ private fun EndBar(timeline: TimelineResponse?) {
             Spacer(Modifier.height(4.dp))
         }
         Text(
-            "对话与终端共享同一会话记录",
+            "对话与电脑端共享同一会话记录",
             fontSize = 9.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
         )
@@ -1020,13 +1020,9 @@ private fun ChatComposer(
                 placeholder = {
                     Text(
                         when {
-                            active -> {
-                                if (terminalRunning) "终端运行中，请切到终端继续"
-                                else "会话在桌面端运行，发送会写入共享终端"
-                            }
                             connecting -> "正在连接桥接服务…"
-                            sending -> "Claude 正在回复…"
-                            else -> "输入消息，发送到当前会话"
+                            active -> "会话正在共享终端中运行，发送会写入同一终端"
+                            else -> "会话未运行；请在电脑端打开，或从工作区新建会话"
                         },
                         fontSize = 12.sp
                     )
