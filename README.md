@@ -36,6 +36,7 @@ Claude Panel Mobile 是一个 Android 远程客户端：手机通过 `claude-bri
 - **已有会话（桌面面板已打开）**：手机只显示对话、文件和输入框；发送消息时，bridge 把文本写入桌面端同一个 PTY，CLI 进程仍然只有一个。
 - **已有会话（没有共享终端）**：手机保持只读并提示“未在共享终端中运行”，不会偷偷启动第二个 `--resume` 进程。
 - **桌面端 attach 手机新建的会话**：共享 PTY 以 session id 为键；桌面面板 resume 同一会话时会 attach 到已存在的 CLI，而不是再起一个。
+- **分叉 / 从某条消息分叉**：分叉会先分配新的 session id 并注册共享 PTY，手机打开新分叉后可直接继续对话。
 - **同一份数据**：两端共用同一份 `~/.claude/projects` transcript；手机对话页通过 transcript 渲染，共享 PTY 负责接收输入。
 
 共享 PTY 的 socket 只存在于 Mac/VM 本机，按 session id 隔离，权限为当前用户；不会暴露到网络。
