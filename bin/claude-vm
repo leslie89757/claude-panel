@@ -1,0 +1,523 @@
+#!/usr/bin/env python3
+"""Run the Parallels VM's Claude Code CLI in the current terminal.
+
+Host-side counterpart to the panel's VMTerminalSession: spawns
+`prlctl exec <vm> ... python3 <vm_pty_helper.py>` and speaks the frame
+protocol (0x01 data, 0x02 resize, 0x03 detach) so the guest CLI sees a
+real PTY.  Extra arguments are forwarded to the configured VM launcher
+(default `claude`).
+
+  claude-vm                          # new session, cwd = VM home
+  claude-vm --cwd /Users/your-user/work   # run in a VM-local directory
+  claude-vm --map-host               # map the host cwd into the Parallels share
+  claude-vm --resume <session-id>    # resume / attach to the shared PTY
+  claude-vm --dangerously-skip-permissions
+
+The broker key (shared Unix socket inside the VM) is inferred from
+--resume/--session-id so the panel and the phone can attach to the same
+CLI; pass --no-share to keep the session private to this terminal.
+"""
+
+import base64
+import json
+import os
+import select
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import termios
+import time
+import tty
+import uuid
+
+DATA, RESIZE, DETACH = 1, 2, 3
+
+HELPER_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+def load_launcher_command():
+    try:
+        with open(os.path.expanduser("~/.claude-panel-launcher.json"), "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+        raw = data.get("command") if isinstance(data, dict) else None
+        if isinstance(raw, list):
+            cmd = [str(part) for part in raw if isinstance(part, str) and part.strip()]
+            if cmd:
+                return cmd
+    except Exception:
+        pass
+    return ["claude"]
+
+
+DEFAULT_USER = os.environ.get("CLAUDE_PANEL_VM_USER", os.environ.get("USER", "user"))
+DEFAULT_UID = os.environ.get("CLAUDE_PANEL_VM_UID", str(os.getuid()))
+DEFAULT_GUEST_HOME = os.environ.get("CLAUDE_PANEL_GUEST_HOME", "/Users/" + DEFAULT_USER)
+DEFAULTS = {
+    "vm": "macOS",
+    "user": DEFAULT_USER,
+    "uid": DEFAULT_UID,
+    "guest_home": DEFAULT_GUEST_HOME,
+    "launcher": load_launcher_command(),
+    "prlctl": "/usr/local/bin/prlctl",
+    "helper": os.path.join(HELPER_DIR, "vm_pty_helper.py"),
+}
+BOOTSTRAP = "exec(__import__(\"base64\").b64decode(__import__(\"sys\").argv[1]))"
+
+
+def b64(data):
+    return base64.b64encode(data).decode("ascii")
+
+
+def frame(kind, payload=b""):
+    return bytes([kind]) + struct.pack(">I", len(payload)) + payload
+
+
+def terminal_size(fd):
+    try:
+        size = os.get_terminal_size(fd)
+        return size.lines, size.columns
+    except OSError:
+        pass
+    try:
+        size = shutil.get_terminal_size()
+        return size.lines, size.columns
+    except Exception:
+        return 24, 80
+
+
+def parse_args(argv):
+    opts = {
+        "cwd": None,
+        "vm": DEFAULTS["vm"],
+        "user": DEFAULTS["user"],
+        "uid": DEFAULTS["uid"],
+        "guest_home": DEFAULTS["guest_home"],
+        "launcher": DEFAULTS["launcher"],
+        "prlctl": DEFAULTS["prlctl"],
+        "helper": DEFAULTS["helper"],
+        "broker_key": None,
+        "attach_only": False,
+        "no_share": False,
+        "map_host": False,
+        "shared_home": "/Volumes/My Shared Files/Home",
+        "rows": None,
+        "cols": None,
+        "doctor": False,
+        "print_command": False,
+        "help": False,
+    }
+    value_opts = {
+        "--cwd": "cwd",
+        "--vm": "vm",
+        "--user": "user",
+        "--uid": "uid",
+        "--guest-home": "guest_home",
+        "--prlctl": "prlctl",
+        "--helper": "helper",
+        "--broker-key": "broker_key",
+        "--shared-home": "shared_home",
+        "--rows": "rows",
+        "--cols": "cols",
+    }
+    passthrough = []
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--":
+            passthrough.extend(argv[i + 1 :])
+            break
+        if arg in ("-h", "--help"):
+            opts["help"] = True
+            i += 1
+            continue
+        if arg == "--attach-only":
+            opts["attach_only"] = True
+            i += 1
+            continue
+        if arg == "--no-share":
+            opts["no_share"] = True
+            i += 1
+            continue
+        if arg == "--map-host":
+            opts["map_host"] = True
+            i += 1
+            continue
+        if arg == "--doctor":
+            opts["doctor"] = True
+            i += 1
+            continue
+        if arg == "--print-command":
+            opts["print_command"] = True
+            i += 1
+            continue
+        matched = False
+        for flag, key in value_opts.items():
+            if arg == flag:
+                if i + 1 >= len(argv):
+                    sys.exit("claude-vm: %s needs a value" % flag)
+                opts[key] = argv[i + 1]
+                i += 2
+                matched = True
+                break
+            if arg.startswith(flag + "="):
+                opts[key] = arg[len(flag) + 1 :]
+                i += 1
+                matched = True
+                break
+        if matched:
+            continue
+        passthrough.append(arg)
+        i += 1
+    if opts["rows"] is not None:
+        opts["rows"] = int(opts["rows"])
+    if opts["cols"] is not None:
+        opts["cols"] = int(opts["cols"])
+    return opts, passthrough
+
+
+def flag_value(args, names):
+    for i, arg in enumerate(args):
+        for name in names:
+            if arg == name and i + 1 < len(args):
+                return args[i + 1]
+            if arg.startswith(name + "="):
+                return arg[len(name) + 1 :]
+    return None
+
+
+def resolve_cwd(opts):
+    if opts["cwd"]:
+        return opts["cwd"]
+    if not opts["map_host"]:
+        return opts["guest_home"]
+    host_cwd = os.getcwd()
+    host_home = os.path.expanduser("~")
+    if host_cwd == host_home or host_cwd.startswith(host_home + "/"):
+        return opts["shared_home"] + host_cwd[len(host_home) :]
+    return opts["guest_home"]
+
+
+SAFE_DIR_SCRIPT = (
+    'import base64,subprocess,sys;'
+    'p=base64.b64decode(sys.argv[1]).decode();'
+    'cur=subprocess.run(["git","config","--global","--get-all","safe.directory"],'
+    'capture_output=True,text=True).stdout.splitlines();'
+    'p not in cur and subprocess.run(["git","config","--global","--add","safe.directory",p])'
+)
+
+
+def ensure_safe_directory(opts, cwd):
+    """The Parallels share maps files to uid 99, so git needs an exception."""
+    if not cwd.startswith(opts["shared_home"]):
+        return
+    b64path = base64.b64encode(cwd.encode("utf-8")).decode("ascii")
+    inner = "/usr/bin/python3 -c '%s' %s" % (SAFE_DIR_SCRIPT, b64path)
+    guest_arg = '"%s"' % inner.replace('"', '\\"')
+    argv = [
+        opts["prlctl"],
+        "exec",
+        opts["vm"],
+        "/bin/launchctl",
+        "asuser",
+        opts["uid"],
+        "/usr/bin/su",
+        opts["user"],
+        "-c",
+        guest_arg,
+    ]
+    try:
+        subprocess.run(
+            argv,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def build_config(opts, claude_args, rows, cols):
+    if opts["no_share"]:
+        broker_key = None
+    elif opts["broker_key"]:
+        broker_key = opts["broker_key"]
+    else:
+        broker_key = flag_value(claude_args, ["--resume", "-r"]) or flag_value(
+            claude_args, ["--session-id"]
+        )
+        if not broker_key and not (
+            "--continue" in claude_args or "-c" in claude_args
+        ):
+            broker_key = str(uuid.uuid4())
+            claude_args = claude_args + ["--session-id", broker_key]
+
+    user = opts["user"]
+    config = {
+        "cmd": opts["launcher"] + claude_args,
+        "cwd": resolve_cwd(opts),
+        "rows": rows,
+        "cols": cols,
+        "env": {
+            "HOME": opts["guest_home"],
+            "USER": user,
+            "LOGNAME": user,
+            "SHELL": "/bin/zsh",
+            "PATH": opts["guest_home"] + "/.local/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+            % user,
+            "TERM": "xterm-256color",
+            "COLORTERM": "truecolor",
+            "LANG": "en_US.UTF-8",
+            "LC_ALL": "en_US.UTF-8",
+            "DISABLE_AUTOUPDATER": "1",
+        },
+    }
+    if broker_key:
+        config["broker_key"] = broker_key
+        config["attach_only"] = opts["attach_only"]
+    return config
+
+
+def build_guest_command(opts, config):
+    helper_path = opts["helper"]
+    with open(helper_path, "rb") as handle:
+        helper = handle.read()
+    payload = "/usr/bin/python3 -c '{}' {} {}".format(
+        BOOTSTRAP, b64(helper), b64(json.dumps(config).encode("utf-8"))
+    )
+    guest_arg = '"%s"' % payload.replace('"', '\\"')
+    return [
+        opts["prlctl"],
+        "exec",
+        opts["vm"],
+        "/bin/launchctl",
+        "asuser",
+        opts["uid"],
+        "/usr/bin/su",
+        opts["user"],
+        "-c",
+        guest_arg,
+    ]
+
+
+def shell_quote(argv):
+    return " ".join(
+        "'" + arg.replace("'", "'\\''") + "'" if (" " in arg or "'" in arg) else arg
+        for arg in argv
+    )
+
+
+def run_doctor(argv):
+    """Probe the VM channel end to end without starting Claude."""
+    proc = subprocess.Popen(
+        argv,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        bufsize=0,
+    )
+    out = b""
+    err = b""
+    try:
+        proc.stdin.write(frame(RESIZE, struct.pack(">HH", 24, 80)))
+        proc.stdin.flush()
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            ready, _, _ = select.select(
+                [proc.stdout.fileno(), proc.stderr.fileno()], [], [], 0.2
+            )
+            if proc.stdout.fileno() in ready:
+                chunk = os.read(proc.stdout.fileno(), 65536)
+                if not chunk:
+                    break
+                out += chunk
+                if b"CLAUDE_VM_OK" in out:
+                    break
+            if proc.stderr.fileno() in ready:
+                chunk = os.read(proc.stderr.fileno(), 65536)
+                if chunk:
+                    err += chunk
+            if proc.poll() is not None and not ready:
+                break
+    finally:
+        try:
+            proc.stdin.write(frame(DETACH))
+            proc.stdin.flush()
+        except OSError:
+            pass
+        try:
+            proc.terminate()
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+    return out, err
+
+
+def relay(argv, rows, cols):
+    stdin_fd = sys.stdin.fileno()
+    stdout_fd = sys.stdout.fileno()
+    stderr_fd = sys.stderr.fileno()
+    interactive = os.isatty(stdin_fd)
+    saved_attrs = None
+
+    wake_r, wake_w = os.pipe()
+    os.set_blocking(wake_r, False)
+    os.set_blocking(wake_w, False)
+    signal.set_wakeup_fd(wake_w)
+    signal.signal(signal.SIGWINCH, lambda *_: None)
+    stop = {"flag": False}
+
+    def on_term(signum, _frame):
+        stop["flag"] = True
+        signal.set_wakeup_fd(-1)
+
+    signal.signal(signal.SIGTERM, on_term)
+    signal.signal(signal.SIGHUP, on_term)
+
+    proc = subprocess.Popen(
+        argv,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        bufsize=0,
+    )
+
+    def send(kind, payload=b""):
+        try:
+            proc.stdin.write(frame(kind, payload))
+            proc.stdin.flush()
+        except OSError:
+            pass
+
+    try:
+        if interactive:
+            saved_attrs = termios.tcgetattr(stdin_fd)
+            tty.setraw(stdin_fd)
+        send(RESIZE, struct.pack(">HH", rows, cols))
+        watch_stdin = True
+        while True:
+            if stop["flag"]:
+                break
+            watch = [proc.stdout.fileno(), proc.stderr.fileno(), wake_r]
+            if watch_stdin:
+                watch.append(stdin_fd)
+            ready, _, _ = select.select(watch, [], [])
+            if wake_r in ready:
+                try:
+                    while os.read(wake_r, 4096):
+                        pass
+                except OSError:
+                    pass
+                new_rows, new_cols = terminal_size(stdin_fd)
+                if (new_rows, new_cols) != (rows, cols):
+                    rows, cols = new_rows, new_cols
+                    send(RESIZE, struct.pack(">HH", rows, cols))
+            if watch_stdin and stdin_fd in ready:
+                try:
+                    chunk = os.read(stdin_fd, 65536)
+                except OSError:
+                    chunk = b""
+                if chunk:
+                    send(DATA, chunk)
+                else:
+                    watch_stdin = False
+                    send(DETACH)
+            if proc.stdout.fileno() in ready:
+                chunk = os.read(proc.stdout.fileno(), 65536)
+                if not chunk:
+                    break
+                try:
+                    os.write(stdout_fd, chunk)
+                except OSError:
+                    break
+            if proc.stderr.fileno() in ready:
+                chunk = os.read(proc.stderr.fileno(), 65536)
+                if chunk:
+                    try:
+                        os.write(stderr_fd, chunk)
+                    except OSError:
+                        pass
+            if proc.poll() is not None:
+                while True:
+                    chunk = os.read(proc.stdout.fileno(), 65536)
+                    if not chunk:
+                        break
+                    try:
+                        os.write(stdout_fd, chunk)
+                    except OSError:
+                        break
+                break
+    except KeyboardInterrupt:
+        pass
+    finally:
+        signal.set_wakeup_fd(-1)
+        if saved_attrs is not None:
+            termios.tcsetattr(stdin_fd, termios.TCSADRAIN, saved_attrs)
+        send(DETACH)
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        os.close(wake_r)
+        os.close(wake_w)
+    return proc.returncode or 0
+
+
+def main():
+    opts, claude_args = parse_args(sys.argv[1:])
+    if opts["help"]:
+        print(__doc__.strip())
+        return 0
+    rows, cols = terminal_size(sys.stdin.fileno())
+    rows = opts["rows"] or rows
+    cols = opts["cols"] or cols
+
+    if opts["doctor"]:
+        config = {
+            "cmd": ["/bin/echo", "CLAUDE_VM_OK"],
+            "cwd": opts["cwd"] or opts["guest_home"],
+            "rows": rows,
+            "cols": cols,
+            "env": {"HOME": opts["guest_home"], "PATH": "/usr/bin:/bin"},
+        }
+        argv = build_guest_command(opts, config)
+        out, err = run_doctor(argv)
+        if b"CLAUDE_VM_OK" in out:
+            print("claude-vm: VM channel OK (%s)" % opts["vm"])
+            return 0
+        sys.stderr.write(
+            "claude-vm: VM channel FAILED (%s)\nstdout: %r\nstderr: %r\n"
+            % (opts["vm"], out.decode("utf-8", "replace"), err.decode("utf-8", "replace"))
+        )
+        return 1
+
+    config = build_config(opts, claude_args, rows, cols)
+    argv = build_guest_command(opts, config)
+    if opts["print_command"]:
+        print(shell_quote(argv))
+        return 0
+    if opts["map_host"]:
+        ensure_safe_directory(opts, config["cwd"])
+
+    code = relay(argv, rows, cols)
+    if code != 0:
+        sys.stderr.write("\r\n[claude-vm] VM CLI exited with code %d\r\n" % code)
+        sys.stderr.write(
+            "[claude-vm] if this repeats, check your configured VM launcher and run it + /login in the VM.\r\n"
+        )
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

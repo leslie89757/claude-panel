@@ -1,0 +1,38 @@
+.build/
+build/
+.swiftpm/
+DerivedData/
+.DS_Store
+*.xcuserstate
+*.log
+
+# Vendored SwiftTerm: keep only the library sources we build against
+Vendor/SwiftTerm/TerminalApp/
+Vendor/SwiftTerm/Tests/
+Vendor/SwiftTerm/.github/
+Vendor/SwiftTerm/Documentation.docc/
+Vendor/SwiftTerm/Makefile
+Vendor/SwiftTerm/CODE_OF_CONDUCT.md
+Vendor/SwiftTerm/SECURITY.md
+Vendor/SwiftTerm/TODO.md
+
+# Android client
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/**/*.iml
+
+# Mac bridge service
+bridge/.venv/
+bridge/tls/
+bridge/**/__pycache__/
+bridge/**/*.pyc
+
+# Local release artifacts
+dist/
+
+# Kotlin/Gradle caches
+android/.kotlin/
+.kotlin/

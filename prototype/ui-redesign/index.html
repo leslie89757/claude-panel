@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude 面板 · 视觉方向原型</title>
+<style>
+  /* ============ base ============ */
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif;overflow:hidden}
+  button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+  ::selection{background:rgba(90,120,255,.24)}
+  .app{height:100vh;width:100vw;overflow:hidden;position:relative}
+  .scroll{overflow:auto;scrollbar-width:thin}
+  .scroll::-webkit-scrollbar{width:8px;height:8px}
+  .scroll::-webkit-scrollbar-thumb{background:rgba(130,130,140,.28);border-radius:9px}
+  .muted{color:var(--muted)}
+  .mono{font-family:"SFMono-Regular",ui-monospace,Menlo,monospace}
+
+  /* ============ shared content ============ */
+  .md p{margin:0 0 14px;line-height:1.82}
+  .md p:last-child{margin-bottom:0}
+  .md h2{font-size:20px;line-height:1.4;margin:26px 0 10px;letter-spacing:.1px}
+  .md h2:first-child{margin-top:0}
+  .md ol,.md ul{margin:0 0 14px;padding-left:24px}
+  .md li{margin:7px 0;line-height:1.72}
+  .md li::marker{font-weight:600}
+  .md code{font-family:"SFMono-Regular",ui-monospace,Menlo,monospace;font-size:.9em;background:rgba(120,120,130,.10);padding:1px 5px;border-radius:5px}
+  .md pre{margin:14px 0 16px;padding:14px 16px;border-radius:10px;overflow:auto;background:rgba(20,22,26,.06);border:1px solid rgba(120,120,130,.18);font-size:12.5px;line-height:1.7}
+  .md pre code{background:none;padding:0;font-size:inherit}
+  .md table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0 16px}
+  .md th,.md td{border:1px solid rgba(120,120,130,.20);padding:9px 11px;text-align:left;line-height:1.6}
+  .md th{font-weight:600}
+  .tablewrap{overflow-x:auto}
+
+  .user-msg{max-width:560px;margin-left:auto;padding:12px 16px;border-radius:16px;line-height:1.72;font-size:14px}
+  .assistant-card{border-radius:16px;padding:18px 20px 16px;line-height:1.8;font-size:14.5px}
+  .assistant-meta{display:flex;align-items:center;gap:8px;font-size:11px;margin-bottom:8px}
+  .assistant-meta .star{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px}
+
+  /* ============ switcher ============ */
+  #switchbar{position:fixed;z-index:99;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:7px 9px 7px 12px;border-radius:999px;background:rgba(17,19,24,.94);color:#fff;box-shadow:0 14px 40px rgba(0,0,0,.28);backdrop-filter:blur(18px);font-size:12px;user-select:none;white-space:nowrap}
+  #switchbar .proto{font-family:"SFMono-Regular",ui-monospace,monospace;font-size:9px;letter-spacing:.10em;color:#9aa3b2;padding-right:2px}
+  #switchbar .screens{display:flex;gap:2px;background:rgba(255,255,255,.08);padding:2px;border-radius:999px}
+  #switchbar .screens button{font-size:11.5px;color:#c8ced8;padding:6px 11px;border-radius:999px}
+  #switchbar .screens button.on{background:#fff;color:#111}
+  #switchbar .variants{display:flex;align-items:center;gap:4px}
+  #switchbar .variants button{width:26px;height:26px;border-radius:50%;color:#dfe4ec;font-size:16px;line-height:1}
+  #switchbar .variants button:hover{background:rgba(255,255,255,.10)}
+  #switchbar #vname{font-size:11.5px;color:#eef1f5;min-width:152px;text-align:center;font-variant-numeric:tabular-nums}
+
+  /* ============ A — Studio Paper ============ */
+  .a-app{--bg:#F4EFE4;--panel:#FFFDF8;--panel2:#FAF5EA;--ink:#241F19;--muted:#847A6B;--line:#E4DAC8;--accent:#BC6040;--accentSoft:#F4E2D7;--green:#61785A;height:100%;color:var(--ink);background:radial-gradient(circle at 15% -10%,#FBF7EE 0%,transparent 55%),linear-gradient(180deg,#F5F0E6,#F0EADC);display:flex}
+  .a-rail{width:208px;flex:none;background:rgba(250,246,238,.74);border-right:1px solid rgba(122,108,85,.16);display:flex;flex-direction:column;padding:16px 11px 16px;transition:width .18s ease;overflow:hidden}
+  .a-railbrand{display:flex;align-items:center;gap:10px;padding:20px 4px 24px;white-space:nowrap}
+  .a-railbrand .txt b{display:block;font-size:13.5px;letter-spacing:.2px}
+  .a-railbrand .txt span{display:block;font-size:9.5px;color:var(--muted);margin-top:2px}
+  .a-railtoggle{margin-left:auto;width:22px;height:22px;border-radius:6px;color:var(--muted);display:grid;place-items:center;font-size:12px}
+  .a-railtoggle:hover{background:rgba(120,95,60,.08);color:var(--ink)}
+  .a-railtoggle .closed{display:none}
+  .a-navvert{display:flex;flex-direction:column;gap:3px}
+  .a-navitem{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;color:#6E6558;font-size:12.5px;text-align:left;white-space:nowrap}
+  .a-navitem .ico{width:18px;text-align:center;font-size:13px;color:#8A7E6E;flex:none}
+  .a-navitem:hover{background:rgba(120,95,60,.06)}
+  .a-navitem.on{background:#FBF1E4;color:var(--ink);font-weight:600}
+  .a-navitem.on .ico{color:var(--accent)}
+  .a-railfoot{margin-top:auto;padding-top:14px;border-top:1px solid rgba(122,108,85,.13);display:flex;flex-direction:column;gap:8px}
+  .a-railstatus{display:flex;align-items:center;gap:8px;padding:8px 10px;font-size:10.5px;color:var(--muted);white-space:nowrap}
+  .a-railstatus .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(97,120,90,.13);flex:none}
+  .a-app.railed .a-rail{width:64px;padding-left:8px;padding-right:8px}
+  .a-app.railed .a-railbrand .txt,.a-app.railed .a-navitem .lbl,.a-app.railed .a-railstatus .lbl{display:none}
+  .a-app.railed .a-railbrand{padding-left:0;padding-right:0;flex-direction:column;gap:6px;padding-top:20px;padding-bottom:16px}
+  .a-app.railed .a-railtoggle{position:static;margin:0;width:20px;height:18px}
+  .a-app.railed .a-railtoggle .open{display:none}
+  .a-app.railed .a-railtoggle .closed{display:inline}
+  .a-app.railed .a-navitem{justify-content:center;padding-left:0;padding-right:0}
+  .a-app.railed .a-railstatus{justify-content:center;padding-left:0;padding-right:0}
+  .a-content{flex:1;min-width:0;height:100%;display:flex;flex-direction:column}
+  .a-top{height:68px;display:flex;align-items:center;gap:28px;padding:0 26px;border-bottom:1px solid rgba(122,108,85,.16);background:rgba(250,246,238,.74);backdrop-filter:blur(14px)}
+  .a-brand{display:flex;align-items:center;gap:11px;min-width:220px}
+  .a-mark{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(145deg,#D47A52,#A94E32);color:#fff;font-size:17px;box-shadow:0 6px 16px rgba(160,80,50,.25)}
+  .a-brand b{display:block;font-size:14px;letter-spacing:.2px}
+  .a-brand span{display:block;font-size:10px;color:var(--muted);margin-top:2px}
+  .a-nav{display:flex;gap:24px;height:100%;align-items:center;flex:1}
+  .a-nav button{height:100%;font-size:13px;color:var(--muted);position:relative;white-space:nowrap}
+  .a-nav button.on{color:var(--ink);font-weight:600}
+  .a-nav button.on:after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:2px 2px 0 0;background:var(--accent)}
+  .a-status{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted)}
+  .a-status .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(97,120,90,.13)}
+  .a-avatar{width:28px;height:28px;border-radius:50%;background:var(--accentSoft);color:var(--accent);display:grid;place-items:center;font-size:11px;font-weight:700;margin-left:4px}
+  .a-shell{height:100%;display:flex;overflow:hidden}
+
+  .a-mgmt{display:grid;grid-template-columns:308px minmax(0,1fr);width:100%;height:100%}
+  .a-library{border-right:1px solid rgba(122,108,85,.16);background:rgba(255,252,244,.47);padding:22px 14px;overflow:auto}
+  .a-lib-title{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);padding:0 8px 10px;display:flex;justify-content:space-between}
+  .a-projects{display:flex;flex-direction:column;gap:3px;margin-bottom:24px}
+  .a-proj{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:9px;text-align:left;font-size:12.5px;color:#4B4337}
+  .a-proj:hover{background:rgba(120,95,60,.06)}
+  .a-proj.on{background:#FBF1E4;color:var(--ink);font-weight:600}
+  .a-dot{width:9px;height:9px;border-radius:3px;background:var(--c,#C9A47A);flex:none}
+  .a-proj .a-count{margin-left:auto;font-size:10px;color:var(--muted);font-weight:400}
+  .a-sessions{display:flex;flex-direction:column;gap:4px}
+  .a-sess{padding:11px 11px;border-radius:10px;text-align:left;border:1px solid transparent}
+  .a-sess:hover{background:rgba(255,255,255,.55)}
+  .a-sess.on{background:#FFFDF8;border-color:#E8DCC8;box-shadow:0 5px 16px rgba(90,65,35,.06)}
+  .a-sess .t{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:600}
+  .a-sess .t span{font-size:9.5px;color:var(--muted);font-weight:400;white-space:nowrap}
+  .a-sess .m{font-size:10.5px;color:var(--muted);margin-top:4px}
+  .a-sess .on-dot{color:var(--green);font-size:9px;margin-left:5px}
+  .a-reader{display:flex;flex-direction:column;min-width:0;overflow:hidden}
+  .a-dochead{padding:24px 36px 18px;border-bottom:1px solid rgba(122,108,85,.14);display:flex;align-items:flex-start;gap:16px;max-width:none}
+  .a-dochead h1{font-family:"Iowan Old Style","Palatino","Songti SC",serif;font-size:27px;line-height:1.2;margin:0;font-weight:600;letter-spacing:.2px}
+  .a-dochead .sub{font-size:11px;color:var(--muted);margin-top:7px;display:flex;gap:8px;align-items:center}
+  .a-pill{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;padding:3px 8px;font-size:10px;color:#6D6253;background:rgba(255,253,248,.6)}
+  .a-actions{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .a-btn{border:1px solid var(--line);background:rgba(255,253,248,.75);border-radius:9px;padding:7px 12px;font-size:11.5px;color:#5A5043}
+  .a-btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 5px 14px rgba(170,85,55,.18)}
+  .a-thread{flex:1;overflow:auto;padding:30px 36px 130px}
+  .a-thread-inner{max-width:800px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+  .a-app .user-msg{background:#F0DFD2;color:#3C2E22;border:1px solid #E7CDB9;box-shadow:0 4px 14px rgba(120,75,45,.06)}
+  .a-app .assistant-card{background:var(--panel);border:1px solid #E7DDCB;box-shadow:0 12px 30px rgba(90,65,35,.07)}
+  .a-app .assistant-meta{color:var(--muted)}
+  .a-app .assistant-meta .star{background:#F3E2D5;color:var(--accent)}
+  .a-app .assistant-meta b{color:var(--accent);font-weight:600}
+  .a-app .md h2{font-family:"Iowan Old Style","Palatino","Songti SC",serif;font-size:21px;color:#2B251D}
+  .a-app .md li::marker{color:var(--accent)}
+  .a-app .md th{background:#F8F1E4}
+  .a-app .md th,.a-app .md td{border-color:#E7DCC9}
+  .a-app .md pre{background:#2A2621;border-color:#3A342C;color:#EFE6D7}
+  .a-composer{padding:14px 36px 20px;border-top:1px solid rgba(122,108,85,.14);background:linear-gradient(180deg,rgba(244,239,228,.55),#F4EFE4 60%)}
+  .a-composer .box{max-width:800px;margin:0 auto;display:flex;align-items:center;gap:10px;background:#FFFDF8;border:1px solid #E4D8C4;border-radius:14px;padding:8px 10px 8px 14px;box-shadow:0 8px 24px rgba(90,65,35,.06)}
+  .a-composer input{flex:1;border:0;outline:0;background:none;font-size:12.5px;color:var(--ink)}
+  .a-send{background:var(--accent);color:#fff;border-radius:9px;padding:8px 14px;font-size:11.5px}
+
+  .a-workspace{height:100%;display:flex;flex-direction:column;width:100%}
+  .a-tabs{height:50px;display:flex;align-items:center;gap:4px;padding:0 18px;border-bottom:1px solid rgba(122,108,85,.16);background:rgba(250,246,238,.55)}
+  .a-tab{font-size:11.5px;color:#7C7263;padding:7px 11px;border-radius:8px;white-space:nowrap}
+  .a-tab.on{background:#FFFDF8;color:#2C261E;border:1px solid #E6DBC8;box-shadow:0 3px 10px rgba(90,65,35,.05);font-weight:600}
+  .a-tab .live{color:var(--green);font-size:9px;margin-left:5px}
+  .a-term-wrap{flex:1;padding:16px 18px 18px;min-height:0}
+  .a-term{height:100%;border-radius:13px;background:#1D1A17;border:1px solid #332E28;box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 16px 40px rgba(30,20,10,.16);color:#EDE4D4;padding:22px 24px;overflow:auto;font-family:"SFMono-Regular",ui-monospace,Menlo,monospace;font-size:12.5px;line-height:1.75}
+  .a-term .dim{color:#8E8375}
+  .a-term .warm{color:#E7A47F}
+  .a-term .green{color:#9DC08B}
+  .a-term .box{border:1px solid #4A4036;border-radius:7px;padding:10px 12px;margin:12px 0;color:#D9CDBA}
+
+  .a-control{width:100%;height:100%;overflow:auto;padding:42px 36px}
+  .a-control-inner{max-width:880px;margin:0 auto}
+  .a-control h1{font-family:"Iowan Old Style","Palatino","Songti SC",serif;font-size:30px;margin:0 0 6px}
+  .a-control .lede{font-size:12px;color:var(--muted);margin-bottom:30px}
+  .a-section{margin-bottom:26px}
+  .a-section h3{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+  .a-row{display:flex;align-items:center;gap:14px;background:rgba(255,253,248,.74);border:1px solid #E5DAC7;border-radius:12px;padding:14px 16px;margin-bottom:8px}
+  .a-row .icon{width:34px;height:34px;border-radius:9px;background:#F4E2D5;color:var(--accent);display:grid;place-items:center;font-size:14px}
+  .a-row b{font-size:12.5px;font-weight:600;display:block}
+  .a-row span{font-size:10.5px;color:var(--muted)}
+  .a-row .go{margin-left:auto;font-size:11px;color:var(--accent)}
+
+  /* ============ B — Graphite Workbench ============ */
+  .b-app{--bg:#0B0D10;--panel:#12151A;--panel2:#171B21;--line:#262B33;--ink:#E6E9ED;--muted:#8B949E;--accent:#5CE0C1;--accent2:#7AA2FF;height:100%;display:flex;color:var(--ink);background:var(--bg);font-size:12px}
+  .b-rail{width:62px;border-right:1px solid var(--line);background:#0E1115;display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:8px}
+  .b-rail .mark{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:linear-gradient(145deg,#2A3038,#171B20);border:1px solid #303741;color:var(--accent);font-size:14px;margin-bottom:12px}
+  .b-ico{width:40px;height:42px;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#7D8794;font-size:14px}
+  .b-ico span{font-size:8px;letter-spacing:.02em}
+  .b-ico.on{background:#182028;color:var(--accent);box-shadow:inset 0 0 0 1px rgba(92,224,193,.15)}
+  .b-explorer{width:248px;border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+  .b-exphead{height:44px;display:flex;align-items:center;padding:0 14px;border-bottom:1px solid var(--line);font-family:"SFMono-Regular",ui-monospace,monospace;font-size:9.5px;letter-spacing:.12em;color:#68727F;text-transform:uppercase}
+  .b-expsec{padding:12px 10px 6px}
+  .b-exptitle{display:flex;justify-content:space-between;padding:0 8px 7px;color:#68727F;font-size:9px;letter-spacing:.12em;text-transform:uppercase}
+  .b-proj{display:flex;align-items:center;gap:8px;width:100%;padding:8px 9px;border-radius:6px;color:#AEB7C2;text-align:left;font-size:11.5px}
+  .b-proj:hover{background:#181C22}
+  .b-proj.on{background:#1A2027;color:#EDF1F5}
+  .b-proj .dot{width:7px;height:7px;border-radius:2px;background:var(--c,#7AA2FF)}
+  .b-proj .n{margin-left:auto;color:#5E6874;font-family:"SFMono-Regular",ui-monospace,monospace;font-size:9px}
+  .b-expdivider{height:1px;background:var(--line);margin:8px 12px}
+  .b-sess{width:100%;text-align:left;padding:8px 9px;border-radius:6px;display:block;color:#9AA4B0}
+  .b-sess:hover{background:#181C22}
+  .b-sess.on{background:#182028;color:#E8EDF2;box-shadow:inset 2px 0 0 var(--accent)}
+  .b-sess .t{display:flex;justify-content:space-between;gap:6px;font-size:11.5px}
+  .b-sess .t span{font-family:"SFMono-Regular",ui-monospace,monospace;color:#5F6975;font-size:9px}
+  .b-sess .m{font-family:"SFMono-Regular",ui-monospace,monospace;font-size:9px;color:#63707C;margin-top:3px}
+  .b-main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg)}
+  .b-titlebar{height:40px;display:flex;align-items:center;gap:12px;padding:0 14px;border-bottom:1px solid var(--line);background:#0E1115;color:#8B949E;font-size:10.5px}
+  .b-lights{display:flex;gap:6px;margin-right:8px}
+  .b-lights i{width:9px;height:9px;border-radius:50%;background:#3A4048;display:block}
+  .b-titlebar b{color:#DDE3E9;font-weight:500}
+  .b-run{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-family:"SFMono-Regular",ui-monospace,monospace;font-size:9px;color:var(--accent);background:rgba(92,224,193,.08);border:1px solid rgba(92,224,193,.18);padding:4px 8px;border-radius:5px}
+  .b-tabs{height:38px;display:flex;align-items:stretch;border-bottom:1px solid var(--line);background:#0E1115;overflow:hidden}
+  .b-tab{padding:0 14px;display:flex;align-items:center;gap:6px;font-size:10.5px;color:#77818D;border-right:1px solid var(--line);white-space:nowrap}
+  .b-tab.on{background:var(--bg);color:#E2E8EF;box-shadow:inset 0 2px 0 var(--accent)}
+  .b-tab .d{width:5px;height:5px;border-radius:50%;background:#4C5662}
+  .b-tab.on .d{background:var(--accent)}
+  .b-reader{flex:1;overflow:auto;padding:24px 28px 120px;min-height:0}
+  .b-reader-inner{max-width:820px;margin:0 auto}
+  .b-dochead{display:flex;align-items:flex-start;gap:12px;padding-bottom:16px;margin-bottom:18px;border-bottom:1px solid var(--line)}
+  .b-dochead h1{font-size:18px;margin:0;font-weight:600;letter-spacing:.2px}
+  .b-dochead .sub{font-family:"SFMono-Regular",ui-monospace,monospace;font-size:9px;color:#66717D;margin-top:6px}
+  .b-dochead .actions{margin-left:auto;display:flex;gap:6px}
+  .b-mini{border:1px solid var(--line);background:#14181D;color:#9AA5B1;border-radius:5px;padding:5px 9px;font-size:9.5px}
+  .b-mini.pri{border-color:rgba(92,224,193,.28);color:var(--accent);background:rgba(92,224,193,.07)}
+  .b-app .user-msg{background:#151C23;border:1px solid #25303A;color:#C9D4DF;font-family:"SFMono-Regular",ui-monospace,monospace;font-size:11.5px;border-radius:8px}
+  .b-app .assistant-card{background:transparent;border:1px solid var(--line);border-radius:8px;padding:16px 18px;box-shadow:none;font-size:13px;line-height:1.78;position:relative}
+  .b-app .assistant-card:before{content:"";position:absolute;left:-1px;top:14px;bottom:14px;width:2px;background:linear-gradient(180deg,var(--accent),transparent);border-radius:2px}
+  .b-app .assistant-meta{font-family:"SFMono-Regular",ui-monospace,monospace;font-size:9px;color:#66717D}
+  .b-app .assistant-meta .star{background:rgba(92,224,193,.10);border:1px solid rgba(92,224,193,.20);color:var(--accent)}
+  .b-app .assistant-meta b{color:var(--accent);font-weight:500}
+  .b-app .md h2{font-size:15px;color:#EDF2F6;font-weight:600;margin-top:20px}
+  .b-app .md li::marker{color:var(--accent);font-family:"SFMono-Regular",ui-monospace,monospace}
+  .b-app .md th{background:#151A20;color:#BBC5CF;font-weight:500}
+  .b-app .md th,.b-app .md td{border-color:#2A313A;font-size:12px}
+  .b-app .md pre{background:#0A0C0F;border-color:#252B33;color:#D6DEE7}
+  .b-composer{border-top:1px solid var(--line);background:#0E1115;padding:10px 16px 14px}
+  .b-composer .box{max-width:820px;margin:0 auto;display:flex;align-items:center;gap:10px;background:#12161B;border:1px solid #2A313A;border-radius:7px;padding:8px 10px 8px 12px}
+  .b-composer .prompt{color:var(--accent);font-family:"SFMono-Regular",ui-monospace,monospace;font-size:12px}
+  .b-composer input{flex:1;border:0;outline:0;background:none;color:#DCE4EC;font-family:"SFMono-Regular",ui-monospace,monospace;font-size:11.5px}
+  .b-send{background:rgba(92,224,193,.13);border:1px solid rgba(92,224,193,.25);color:var(--accent);border-radius:5px;padding:6px 12px;font-family:"SFMono-Regular",ui-monospace,monospace;font-size:10px}
+  .b-inspector{width:276px;border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column}
+  .b-inshead{height:40px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--line);font-family:"SFMono-Regular",ui-monospace,monospace;font-size:9px;letter-spacing:.1em;color:#68727F;text-transform:uppercase}
+  .b-insbody{padding:12px;color:#8B949E;font-size:10.5px;line-height:1.65}
+  .b-insempty{margin:10px 0;border:1px dashed #2A313A;border-radius:7px;padding:24px 12px;text-align:center;color:#5E6874}
+  .b-insrow{display:flex;align-items:center;gap:7px;padding:7px 8px;border-radius:5px;color:#A9B3BE;font-size:10.5px}
+  .b-insrow:hover{background:#181C22}
+  .b-insrow .tag{margin-left:auto;font-family:"SFMono-Regular",ui-monospace,monospace;font-size:8.5px;color:#5E6874}
+
+  .b-workspace{flex:1;display:flex;flex-direction:column;min-width:0;background:#07090B}
+  .b-term{flex:1;overflow:auto;padding:20px 22px;font-family:"SFMono-Regular",ui-monospace,monospace;font-size:12px;line-height:1.78;color:#D7E0E9}
+  .b-term .dim{color:#5F6B77}
+  .b-term .green{color:var(--accent)}
+  .b-term .blue{color:var(--accent2)}
+  .b-term .box{border:1px solid #2A313A;background:#0E1115;border-radius:6px;padding:10px 12px;margin:12px 0;color:#AEB8C3}
+  .b-strip{height:26px;border-top:1px solid var(--line);background:#0E1115;display:flex;align-items:center;gap:14px;padding:0 12px;font-family:"SFMono-Regular",ui-monospace,monospace;font-size:9px;color:#5F6B77}
+  .b-strip .right{margin-left:auto}
+
+  .b-control{flex:1;overflow:auto;padding:34px 38px;background:var(--bg)}
+  .b-control-inner{max-width:900px;margin:0 auto}
+  .b-control h1{font-size:20px;margin:0 0 4px;font-weight:600}
+  .b-control .lede{font-family:"SFMono-Regular",ui-monospace,monospace;font-size:9.5px;color:#66717D;margin-bottom:26px}
+  .b-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .b-card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 15px;min-height:92px}
+  .b-card .k{font-family:"SFMono-Regular",ui-monospace,monospace;font-size:8.5px;letter-spacing:.1em;color:#5F6B77;text-transform:uppercase}
+  .b-card b{display:block;font-size:12px;margin-top:9px;font-weight:500}
+  .b-card span{display:block;font-size:10px;color:#75808C;margin-top:5px;line-height:1.5}
+  .b-section{margin-top:24px}
+  .b-section .t{font-family:"SFMono-Regular",ui-monospace,monospace;font-size:9px;letter-spacing:.1em;color:#5F6B77;text-transform:uppercase;margin-bottom:8px}
+
+  /* ============ C — Porcelain Flow ============ */
+  .c-app{--bg:#F8FAFC;--ink:#111827;--muted:#6B7280;--line:#E6E9EF;--accent:#4F6BED;--soft:#EEF2FF;height:100%;color:var(--ink);background:var(--bg);position:relative;overflow:hidden}
+  .c-orb{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55;pointer-events:none}
+  .c-orb.one{width:520px;height:520px;left:-160px;top:-220px;background:radial-gradient(circle,#DCE7FF,transparent 70%)}
+  .c-orb.two{width:460px;height:460px;right:-120px;bottom:-180px;background:radial-gradient(circle,#E8E1FF,transparent 70%)}
+  .c-top{position:relative;z-index:2;height:72px;display:flex;align-items:center;gap:12px;padding:0 22px}
+  .c-iconbtn{width:36px;height:36px;border-radius:11px;background:rgba(255,255,255,.8);border:1px solid var(--line);display:grid;place-items:center;color:#64748B;box-shadow:0 3px 10px rgba(15,23,42,.03)}
+  .c-search{flex:1;max-width:520px;height:38px;border-radius:12px;background:rgba(255,255,255,.82);border:1px solid var(--line);display:flex;align-items:center;gap:9px;padding:0 13px;color:#94A3B8;font-size:12px;box-shadow:0 4px 14px rgba(15,23,42,.03)}
+  .c-search .kbd{margin-left:auto;font-family:"SFMono-Regular",ui-monospace,monospace;font-size:9px;color:#94A3B8;border:1px solid #E2E8F0;background:#fff;border-radius:5px;padding:2px 6px}
+  .c-right{margin-left:auto;display:flex;align-items:center;gap:9px;font-size:11.5px;color:#475569}
+  .c-avatar{width:30px;height:30px;border-radius:50%;background:linear-gradient(145deg,#5B78F4,#7A5CF0);color:#fff;display:grid;place-items:center;font-size:11px;font-weight:700}
+  .c-main{position:relative;z-index:2;height:calc(100vh - 72px);overflow:auto;padding:6px 22px 130px}
+  .c-wrap{max-width:760px;margin:0 auto}
+  .c-crumb{display:flex;align-items:center;gap:7px;font-size:10.5px;color:#94A3B8;padding:6px 4px 16px}
+  .c-crumb b{color:#475569;font-weight:500}
+  .c-pills{display:flex;gap:6px;overflow:auto;padding-bottom:18px}
+  .c-pill{white-space:nowrap;font-size:11px;color:#64748B;background:rgba(255,255,255,.7);border:1px solid var(--line);border-radius:999px;padding:6px 11px}
+  .c-pill.on{background:#fff;border-color:#C7D2FE;color:#3B55D9;box-shadow:0 4px 12px rgba(79,107,237,.08);font-weight:600}
+  .c-dochead{display:flex;align-items:flex-start;gap:14px;padding:8px 0 20px}
+  .c-dochead h1{font-size:28px;line-height:1.15;letter-spacing:-.02em;margin:0;font-weight:650}
+  .c-dochead .sub{font-size:11px;color:var(--muted);margin-top:8px;display:flex;gap:8px;align-items:center}
+  .c-tag{font-size:9.5px;color:#4F6BED;background:var(--soft);border-radius:999px;padding:3px 8px}
+  .c-actions{margin-left:auto;display:flex;gap:7px}
+  .c-btn{border:1px solid var(--line);background:rgba(255,255,255,.86);border-radius:10px;padding:7px 12px;font-size:11px;color:#475569;box-shadow:0 3px 10px rgba(15,23,42,.02)}
+  .c-btn.pri{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 6px 16px rgba(79,107,237,.18)}
+  .c-app .user-msg{background:linear-gradient(145deg,#EEF2FF,#F6F4FF);border:1px solid #DDE3FF;color:#28345C;box-shadow:0 6px 20px rgba(79,107,237,.05)}
+  .c-app .assistant-card{background:rgba(255,255,255,.90);border:1px solid var(--line);box-shadow:0 18px 50px rgba(15,23,42,.06);border-radius:20px;padding:22px 24px;font-size:14.5px}
+  .c-app .assistant-meta{color:#94A3B8}
+  .c-app .assistant-meta .star{background:linear-gradient(145deg,#5B78F4,#7A5CF0);color:#fff;box-shadow:0 5px 14px rgba(79,107,237,.18)}
+  .c-app .assistant-meta b{color:#3B55D9;font-weight:600}
+  .c-app .md h2{font-size:21px;letter-spacing:-.01em;color:#0F172A}
+  .c-app .md li::marker{color:var(--accent)}
+  .c-app .md th{background:#F8FAFC}
+  .c-app .md th,.c-app .md td{border-color:#E8ECF2}
+  .c-app .md pre{background:#0F172A;border-color:#1E293B;color:#E2E8F0}
+  .c-composer{position:fixed;z-index:3;left:50%;bottom:22px;transform:translateX(-50%);width:min(760px,calc(100vw - 44px))}
+  .c-composer .box{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:18px;padding:10px 10px 10px 16px;box-shadow:0 20px 60px rgba(15,23,42,.12);backdrop-filter:blur(16px)}
+  .c-composer input{flex:1;border:0;outline:0;background:none;font-size:12.5px;color:var(--ink)}
+  .c-send{width:36px;height:36px;border-radius:12px;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:14px;box-shadow:0 6px 16px rgba(79,107,237,.22)}
+  .c-plus{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);display:grid;place-items:center;color:#64748B;background:#fff}
+  .c-fab{position:fixed;right:26px;bottom:26px;z-index:3;width:40px;height:40px;border-radius:50%;background:#fff;border:1px solid var(--line);box-shadow:0 10px 30px rgba(15,23,42,.12);display:grid;place-items:center;color:var(--accent)}
+
+  .c-workspace{position:relative;z-index:2;height:calc(100vh - 72px);padding:0 22px 26px;display:flex;flex-direction:column}
+  .c-tabs{max-width:1100px;margin:0 auto;display:flex;gap:6px;align-items:center;padding:6px 0 14px;width:100%}
+  .c-tab{font-size:11px;color:#64748B;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.6);border:1px solid transparent}
+  .c-tab.on{background:#fff;border-color:#DCE3FF;color:#3B55D9;font-weight:600;box-shadow:0 4px 14px rgba(79,107,237,.08)}
+  .c-term{max-width:1100px;margin:0 auto;width:100%;flex:1;min-height:0;border-radius:20px;padding:1px;background:linear-gradient(145deg,#DCE3FF,#F3E8FF,#E7EDF7);box-shadow:0 24px 70px rgba(15,23,42,.10)}
+  .c-term-inner{height:100%;border-radius:19px;background:#0C111B;color:#D9E2EF;padding:20px 22px;overflow:auto;font-family:"SFMono-Regular",ui-monospace,Menlo,monospace;font-size:12px;line-height:1.8}
+  .c-term-inner .dim{color:#64748B}
+  .c-term-inner .blue{color:#8BA4FF}
+  .c-term-inner .green{color:#55E0B8}
+  .c-term-inner .box{border:1px solid #263244;background:#111827;border-radius:8px;padding:10px 12px;margin:12px 0;color:#CBD5E1}
+
+  .c-control{position:relative;z-index:2;height:calc(100vh - 72px);overflow:auto;padding:6px 22px 40px}
+  .c-control-inner{max-width:880px;margin:0 auto}
+  .c-control h1{font-size:28px;letter-spacing:-.02em;margin:0 0 6px}
+  .c-control .lede{font-size:12px;color:var(--muted);margin-bottom:26px}
+  .c-section{margin-bottom:22px}
+  .c-section h3{font-size:10px;letter-spacing:.11em;text-transform:uppercase;color:#94A3B8;margin:0 0 9px}
+  .c-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .c-card{background:rgba(255,255,255,.86);border:1px solid var(--line);border-radius:16px;padding:15px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 8px 24px rgba(15,23,42,.04)}
+  .c-card .ic{width:38px;height:38px;border-radius:12px;background:var(--soft);color:var(--accent);display:grid;place-items:center;font-size:15px}
+  .c-card b{display:block;font-size:12.5px}
+  .c-card span{display:block;font-size:10.5px;color:var(--muted);margin-top:3px;line-height:1.5}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="switchbar">
+  <span class="proto">PROTOTYPE</span>
+  <div class="screens" id="screens"></div>
+  <div class="variants">
+    <button id="prev" title="上一个方向">‹</button>
+    <span id="vname">A · Studio Paper</span>
+    <button id="next" title="下一个方向">›</button>
+  </div>
+</div>
+<script>
+/* ------------------------------------------------------------------
+   Throwaway UI prototype for the Claude 面板 redesign.
+   Three structurally different directions, switchable with ?variant=A|B|C.
+   Screens: ?screen=workspace|management|control
+   Static mock data only; no app code is touched.
+------------------------------------------------------------------- */
+const projects = [
+  {name:'demo-project', meta:'2 个会话', color:'#D98A5C', on:true},
+  {name:'demo-backend', meta:'7 个会话', color:'#7C9A6D'},
+  {name:'your-project', meta:'3 个会话', color:'#8E86C8'},
+  {name:'test', meta:'1 个会话', color:'#7FA7B8'}
+];
+const sessions = [
+  {name:'demo-session', time:'21 分钟前', meta:'17 条 · Opus · base2.5', on:true, live:true},
+  {name:'分叉 · 09:51', time:'32 分钟前', meta:'17 条 · Opus · base2.5'},
+  {name:'分析下代码', time:'1 小时前', meta:'5 条 · Opus · main'},
+  {name:'只回复 OK', time:'昨天', meta:'2 条 · Opus'}
+];
+
+function projectList(kind){
+  return projects.map(p => kind==='B'
+    ? `<button class="b-proj ${p.on?'on':''}"><span class="dot" style="--c:${p.color}"></span><span>${p.name}</span><span class="n">${p.meta.replace(' 个会话','')}</span></button>`
+    : `<button class="a-proj ${p.on?'on':''}"><span class="a-dot" style="--c:${p.color}"></span><span>${p.name}</span><span class="a-count">${p.meta.replace(' 个会话','')}</span></button>`
+  ).join('');
+}
+function sessionList(kind){
+  return sessions.map(s => kind==='B'
+    ? `<button class="b-sess ${s.on?'on':''}"><div class="t">${s.name}<span>${s.time}</span></div><div class="m">${s.meta}</div></button>`
+    : `<button class="a-sess ${s.on?'on':''}"><div class="t">${s.name}${s.live?'<span class="on-dot">●</span>':''}<span>${s.time}</span></div><div class="m">${s.meta}</div></button>`
+  ).join('');
+}
+
+const markdown = `
+<p>本体验证了这套推理引擎：核心计算可用，但它更像「声明式派生计算」，而不是会自己推导新事实的推理机。</p>
+<h2>发现的问题</h2>
+<ol>
+  <li>分档解释会标出多个「命中」：huachen 的设备风险分是 100，解释里「≥70 → HIGH」和「≥40 → MID」都标了「← 命中」，实际只取 HIGH。值是错的，解释会误导复核的人。</li>
+  <li>子类型覆盖能绕过循环检测。子类型改写一个派生属性后形成的环，装载时放行，求值时栈溢出。</li>
+  <li>聚合的过滤条件不能引用运营参数。装载被拒，报错说「域没有导出 params_snapshot」，其实导出了，是编译时没把它传进去。</li>
+  <li>比较遇到空值或类型不符合直接报错。比如「大于」的右边是空值，抛 TypeError，而左边为空时正常返回不满足。</li>
+</ol>
+<h2>实测结果</h2>
+<div class="tablewrap"><table>
+  <thead><tr><th>部分</th><th>作用</th><th>状态</th></tr></thead>
+  <tbody>
+    <tr><td>派生原语 <code>ontology/primitives.py</code></td><td>沿链路聚合、比值、加权、分档、比较、引用参数</td><td>在用，是推理的主体</td></tr>
+    <tr><td>依据解释 <code>ontology/provenance.py</code></td><td>说明一个值是怎么算出来的</td><td>在用</td></tr>
+    <tr><td>本体规则 <code>object_rules.yaml</code></td><td>按条件圈出对象，只读</td><td>在用</td></tr>
+    <tr><td>Datalog 规则引擎 <code>reasoning/datalog.py</code></td><td>递归推导，带证明树</td><td>没有任何调用方</td></tr>
+  </tbody>
+</table></div>
+<pre><code>cd "/Volumes/My Shared Files/Home/demo-project"
+python3 tools/check_ontology.py --strict --explain</code></pre>
+<h2>建议</h2>
+<p>先修 1、2、3，再补上推理原语的 L2 用例，改动都不大。Datalog 是接进来还是删掉，取决于你们有没有股权穿透、影响传播这类需求；没有的话我建议删掉，免得被误认为已有的能力。</p>`;
+
+function assistantBody(){ return `<div class="md">${markdown}</div>`; }
+
+function termA(){ return `<pre class="a-term"><span class="dim">✳ Claude Code v2.1.334 · Opus 5.5 · /Volumes/My Shared Files/Home/demo-project</span>
+
+<span class="warm">&gt; 分析下代码</span>
+<span class="dim">● 正在读取项目结构…</span>
+
+<span class="green">●</span> 项目是一个纯 HTML/CSS/JS 的交互式学习站，9 章可视化实验。
+  没有构建步骤，也没有第三方依赖。
+
+<span class="box">发现的问题
+1. 路由只在 hash 变化时渲染，刷新会回到首页。
+2. 课程进度存在 localStorage，跨设备不同步。
+3. 第 9 章的 API 调用写死了 127.0.0.1:4174。</span>
+
+<span class="dim">✳ 已读取 23 个文件 · 4 次工具调用</span></pre>`; }
+
+function termB(){ return `<pre class="b-term"><span class="dim">✳ Claude Code 2.1.334  ·  opus-5.5  ·  ~/demo-project</span>
+
+<span class="green">$</span> claude --dangerously-skip-permissions
+<span class="dim">● loading transcript…</span>
+
+<span class="blue">●</span> 项目是一个纯 HTML/CSS/JS 的交互式学习站，9 章可视化实验。
+  没有构建步骤，没有第三方依赖。
+
+<span class="box">发现的问题
+  1. 路由只在 hash 变化时渲染，刷新会回到首页。
+  2. 课程进度存在 localStorage，跨设备不同步。
+  3. 第 9 章的 API 调用写死了 127.0.0.1:4174。</span>
+
+<span class="dim">23 files read · 4 tool calls · 18.4s</span></pre>`; }
+
+function termC(){ return `<div class="c-term"><div class="c-term-inner"><span class="dim">✳ Claude Code · Opus 5.5 · /Volumes/My Shared Files/Home/demo-project</span>
+
+<span class="blue">&gt;</span> 分析下代码
+<span class="dim">● 正在读取项目结构…</span>
+
+<span class="green">●</span> 项目是一个纯 HTML/CSS/JS 的交互式学习站，9 章可视化实验。
+  没有构建步骤，也没有第三方依赖。
+
+<span class="box">发现的问题
+1. 路由只在 hash 变化时渲染，刷新会回到首页。
+2. 课程进度存在 localStorage，跨设备不同步。
+3. 第 9 章的 API 调用写死了 127.0.0.1:4174。</span>
+
+<span class="dim">✳ 已读取 23 个文件 · 4 次工具调用</span></div></div>`; }
+
+/* ================= A screens ================= */
+function aRail(kind){
+  return `<aside class="a-rail">
+    <div class="a-railbrand">
+      <div class="a-mark">✳</div>
+      <div class="txt"><b>Claude 面板</b><span>Parallels · macOS VM</span></div>
+      <button class="a-railtoggle" title="收起导航" onclick="document.querySelector('.a-app').classList.toggle('railed')"><span class="open">‹</span><span class="closed">›</span></button>
+    </div>
+    <nav class="a-navvert">
+      <button class="a-navitem ${kind==='workspace'?'on':''}"><span class="ico">▤</span><span class="lbl">工作区</span></button>
+      <button class="a-navitem ${kind==='management'?'on':''}"><span class="ico">◫</span><span class="lbl">管理</span></button>
+      <button class="a-navitem ${kind==='control'?'on':''}"><span class="ico">⌘</span><span class="lbl">控制面板</span></button>
+    </nav>
+    <div class="a-railfoot">
+      <div class="a-railstatus"><span class="dot"></span><span class="lbl">VM 已连接</span></div>
+    </div>
+  </aside>`;
+}
+function aFrame(kind, inner){
+  return `<div class="a-app">${aRail(kind)}<div class="a-content">${inner}</div></div>`;
+}
+function screenA(kind){
+  if(kind==='workspace') return aFrame(kind, `
+  <div class="a-shell"><div class="a-workspace">
+    <div class="a-tabs">
+      <button class="a-tab">终端 8</button>
+      <button class="a-tab">分析下代码</button>
+      <button class="a-tab">demo-session<span class="live">●</span></button>
+      <button class="a-tab on">分叉 · demo-session · 09:51</button>
+      <button class="a-tab">+</button>
+    </div>
+    <div class="a-term-wrap">${termA()}</div>
+  </div></div>`);
+  if(kind==='control') return aFrame(kind, `
+  <div class="a-shell"><div class="a-control"><div class="a-control-inner">
+    <h1>控制面板</h1>
+    <p class="lede">宿主机 → Parallels macOS VM · VM bridge</p>
+    <div class="a-section"><h3>启动 Claude</h3>
+      <div class="a-row"><div class="icon">▶</div><div><b>交互模式</b><span>打开 Terminal，使用 VM 内现有登录</span></div><span class="go">启动 →</span></div>
+      <div class="a-row"><div class="icon">⚡</div><div><b>跳过权限</b><span>--dangerously-skip-permissions</span></div><span class="go">启动 →</span></div>
+      <div class="a-row"><div class="icon">↩</div><div><b>继续上次</b><span>恢复最近一次会话</span></div><span class="go">启动 →</span></div>
+    </div>
+    <div class="a-section"><h3>信息 / 诊断</h3>
+      <div class="a-row"><div class="icon">#</div><div><b>版本</b><span>Claude Code 2.1.334 · Opus 5.5</span></div><span class="go">检查 →</span></div>
+      <div class="a-row"><div class="icon">◎</div><div><b>启动器状态</b><span>running · channel 127.0.0.1:8787</span></div><span class="go">检查 →</span></div>
+    </div>
+  </div></div></div>`);
+  return aFrame(kind, `
+  <div class="a-shell"><div class="a-mgmt">
+    <aside class="a-library">
+      <div class="a-lib-title"><span>项目</span><span>6</span></div>
+      <div class="a-projects">${projectList('A')}</div>
+      <div class="a-lib-title"><span>会话</span><span>2</span></div>
+      <div class="a-sessions">${sessionList('A')}</div>
+    </aside>
+    <section class="a-reader">
+      <div class="a-dochead">
+        <div><h1>demo-session</h1><div class="sub"><span class="a-pill">demo-project</span><span class="a-pill">Opus</span><span>17 条 · 37 次工具</span></div></div>
+        <div class="a-actions"><button class="a-btn">末尾分叉</button><button class="a-btn primary">打开 CLI</button></div>
+      </div>
+      <div class="a-thread scroll"><div class="a-thread-inner">
+        <div class="user-msg">帮我把推理引擎本体和派生计算都检查一遍，重点看规则命中和 Datalog 是否真的接进来了。</div>
+        <article class="assistant-card"><div class="assistant-meta"><span class="star">✳</span><b>Claude</b><span>02:34:09</span><span style="margin-left:auto">复制</span></div>${assistantBody()}</article>
+      </div></div>
+      <div class="a-composer"><div class="box"><input placeholder="输入消息，可粘贴图片/文件；回车发送"><button class="a-send">发送</button></div></div>
+    </section>
+  </div></div>`);
+}
+
+/* ================= B screens ================= */
+function screenB(kind){
+  const rail = `<div class="b-rail"><div class="mark">✳</div>
+    <button class="b-ico ${kind==='workspace'?'on':''}">▤<span>工作区</span></button>
+    <button class="b-ico ${kind==='management'?'on':''}">◫<span>会话</span></button>
+    <button class="b-ico ${kind==='control'?'on':''}">⌘<span>控制</span></button>
+    <div style="margin-top:auto"><button class="b-ico">◐<span>外观</span></button></div></div>`;
+  if(kind==='workspace') return `<div class="b-app">${rail}<div class="b-workspace">
+    <div class="b-titlebar"><span class="lights"><i></i><i></i><i></i></span><b>分叉 · demo-session · 09:51</b><span class="b-run">● RUNNING</span></div>
+    <div class="b-tabs"><button class="b-tab"><span class="d"></span>终端 8</button><button class="b-tab"><span class="d"></span>分析下代码</button><button class="b-tab on"><span class="d"></span>分叉 · demo-session · 09:51</button></div>
+    ${termB()}<div class="b-strip"><span>zsh</span><span>157×46</span><span class="right">bypass permissions on · esc to interrupt</span></div>
+  </div></div>`;
+  if(kind==='control') return `<div class="b-app">${rail}<div class="b-control"><div class="b-control-inner">
+    <h1>控制面板</h1><div class="lede">HOST → PARALLELS macOS VM · VM BRIDGE</div>
+    <div class="b-grid">
+      <div class="b-card"><div class="k">Launch</div><b>交互模式</b><span>vm-claude · Terminal</span></div>
+      <div class="b-card"><div class="k">Launch</div><b>跳过权限</b><span>--dangerously-skip-permissions</span></div>
+      <div class="b-card"><div class="k">Resume</div><b>继续上次</b><span>最近会话</span></div>
+    </div>
+    <div class="b-section"><div class="t">Diagnostics</div><div class="b-grid">
+      <div class="b-card"><div class="k">Version</div><b>2.1.334</b><span>Claude Code · Opus 5.5</span></div>
+      <div class="b-card"><div class="k">launcher</div><b>running</b><span>127.0.0.1:8787</span></div>
+      <div class="b-card"><div class="k">VM</div><b>connected</b><span>macOS · Parallels</span></div>
+    </div></div>
+  </div></div></div>`;
+  return `<div class="b-app">${rail}
+    <aside class="b-explorer">
+      <div class="b-exphead">EXPLORER</div>
+      <div class="b-expsec"><div class="b-exptitle"><span>PROJECTS</span><span>6</span></div>${projectList('B')}<div class="b-expdivider"></div><div class="b-exptitle"><span>SESSIONS</span><span>2</span></div>${sessionList('B')}</div>
+    </aside>
+    <div class="b-main">
+      <div class="b-titlebar"><span class="lights"><i></i><i></i><i></i></span><b>demo-session</b><span>demo-project / conversation</span><span class="b-run">● RUNNING</span></div>
+      <div class="b-reader scroll"><div class="b-reader-inner">
+        <div class="b-dochead"><div><h1>demo-session</h1><div class="sub">demo-project · opus-5.5 · 17 messages · 37 tool calls</div></div><div class="actions"><button class="b-mini">分支</button><button class="b-mini pri">CLI</button></div></div>
+        <div class="user-msg">帮我把推理引擎本体和派生计算都检查一遍，重点看规则命中和 Datalog 是否真的接进来了。</div>
+        <article class="assistant-card" style="margin-top:12px"><div class="assistant-meta"><span class="star">✳</span><b>CLAUDE</b><span>02:34:09</span><span style="margin-left:auto">COPY</span></div>${assistantBody()}</article>
+      </div></div>
+      <div class="b-composer"><div class="box"><span class="prompt">›</span><input placeholder="输入消息，可粘贴图片/文件"><button class="b-send">SEND</button></div></div>
+    </div>
+    <aside class="b-inspector"><div class="b-inshead">INSPECTOR</div><div class="b-insbody">
+      <div class="b-insempty">没有 AI 写入的文件产物</div>
+      <div class="b-exptitle" style="padding:0 0 6px"><span>CONTEXT</span></div>
+      <div class="b-insrow">cwd<span class="tag">demo-project</span></div>
+      <div class="b-insrow">model<span class="tag">opus-5.5</span></div>
+    </div></aside></div>`;
+}
+
+/* ================= C screens ================= */
+function screenC(kind){
+  const top = `<div class="c-top"><button class="c-iconbtn">☰</button><div class="c-search">⌕ 搜索项目、会话或消息<span class="kbd">⌘ K</span></div><div class="c-right">已连接 · VM <span class="c-avatar">G</span></div></div>`;
+  if(kind==='workspace') return `<div class="c-app"><div class="c-orb one"></div><div class="c-orb two"></div>${top}
+    <div class="c-workspace"><div class="c-tabs"><button class="c-tab">终端 8</button><button class="c-tab">分析下代码</button><button class="c-tab">demo-session</button><button class="c-tab on">分叉 · demo-session · 09:51</button><button class="c-tab">＋</button></div>${termC()}</div></div>`;
+  if(kind==='control') return `<div class="c-app"><div class="c-orb one"></div><div class="c-orb two"></div>${top}
+    <div class="c-control"><div class="c-control-inner"><h1>控制面板</h1><div class="lede">宿主机 → Parallels macOS VM · VM bridge</div>
+      <div class="c-section"><h3>启动</h3><div class="c-grid">
+        <div class="c-card"><div class="ic">▶</div><div><b>交互模式</b><span>打开 Terminal，使用现有登录</span></div></div>
+        <div class="c-card"><div class="ic">⚡</div><div><b>跳过权限</b><span>--dangerously-skip-permissions</span></div></div>
+      </div></div>
+      <div class="c-section"><h3>诊断</h3><div class="c-grid">
+        <div class="c-card"><div class="ic">#</div><div><b>Claude Code 2.1.334</b><span>Opus 5.5 · 已就绪</span></div></div>
+        <div class="c-card"><div class="ic">◎</div><div><b>launcher running</b><span>127.0.0.1:8787</span></div></div>
+      </div></div>
+    </div></div></div>`;
+  return `<div class="c-app"><div class="c-orb one"></div><div class="c-orb two"></div>${top}
+    <div class="c-main scroll"><div class="c-wrap">
+      <div class="c-crumb">demo-project / <b>demo-session</b> / 对话</div>
+      <div class="c-pills">${sessions.map(s=>`<button class="c-pill ${s.on?'on':''}">${s.name}</button>`).join('')}</div>
+      <div class="c-dochead"><div><h1>demo-session</h1><div class="sub"><span class="c-tag">demo-project</span><span>Opus 5.5</span><span>17 条消息</span><span>37 次工具</span></div></div><div class="c-actions"><button class="c-btn">分叉</button><button class="c-btn pri">打开 CLI</button></div></div>
+      <div class="user-msg">帮我把推理引擎本体和派生计算都检查一遍，重点看规则命中和 Datalog 是否真的接进来了。</div>
+      <article class="assistant-card" style="margin-top:16px"><div class="assistant-meta"><span class="star">✳</span><b>Claude</b><span>02:34:09</span><span style="margin-left:auto">复制</span></div>${assistantBody()}</article>
+    </div></div>
+    <div class="c-composer"><div class="box"><button class="c-plus">＋</button><input placeholder="输入消息，可粘贴图片/文件；回车发送"><button class="c-send">↑</button></div></div>
+    <button class="c-fab">✳</button></div>`;
+}
+
+const variants = {
+  A:{name:'Studio Paper', render:screenA},
+  B:{name:'Graphite Workbench', render:screenB},
+  C:{name:'Porcelain Flow', render:screenC}
+};
+const order = ['A','B','C'];
+const labels = {workspace:'工作区', management:'管理', control:'控制'};
+
+const params = new URLSearchParams(location.search);
+let variant = (params.get('variant')||'A').toUpperCase();
+if(!variants[variant]) variant='A';
+let screen = params.get('screen')||'management';
+if(!labels[screen]) screen='management';
+
+const root = document.getElementById('root');
+const screensEl = document.getElementById('screens');
+const vname = document.getElementById('vname');
+
+screensEl.innerHTML = Object.entries(labels).map(([k,v])=>`<button data-screen="${k}" class="${k===screen?'on':''}">${v}</button>`).join('');
+screensEl.addEventListener('click', e=>{ const b=e.target.closest('[data-screen]'); if(!b)return; setState(variant,b.dataset.screen); });
+
+function setState(v,s){
+  variant=v;screen=s;
+  const u=new URL(location.href);
+  u.searchParams.set('variant',v);
+  u.searchParams.set('screen',s);
+  history.replaceState(null,'',u);
+  render();
+}
+function render(){
+  document.body.className = 'v'+variant;
+  root.innerHTML = variants[variant].render(screen);
+  vname.textContent = variant + ' · ' + variants[variant].name;
+  [...screensEl.children].forEach(b=>b.classList.toggle('on',b.dataset.screen===screen));
+}
+document.getElementById('prev').onclick=()=>{ const i=order.indexOf(variant); setState(order[(i+order.length-1)%order.length],screen); };
+document.getElementById('next').onclick=()=>{ const i=order.indexOf(variant); setState(order[(i+1)%order.length],screen); };
+window.addEventListener('keydown',e=>{
+  const t=e.target;
+  if(t && (t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable)) return;
+  if(e.key==='ArrowLeft'){ e.preventDefault(); document.getElementById('prev').click(); }
+  if(e.key==='ArrowRight'){ e.preventDefault(); document.getElementById('next').click(); }
+  if(e.key==='1') setState(variant,'workspace');
+  if(e.key==='2') setState(variant,'management');
+  if(e.key==='3') setState(variant,'control');
+});
+render();
+</script>
+</body>
+</html>
