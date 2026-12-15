@@ -6,9 +6,7 @@
 
 [![GitHub stars](https://img.shields.io/github/stars/leslie89757/claude-panel?style=social)](https://github.com/leslie89757/claude-panel/stargazers)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/leslie89757/claude-panel?display_name=tag&label=release)](https://github.com/leslie89757/claude-panel/releases)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Android-blue)](https://github.com/leslie89757/claude-panel)
-[![Download APK](https://img.shields.io/badge/Download-Android%20APK-3DDC84?logo=android&logoColor=white)](https://github.com/leslie89757/claude-panel/releases/latest)
 
 <img src="docs/screenshots/macos-cli.png" width="86%" alt="Claude 面板内嵌 Claude Code CLI">
 
@@ -205,24 +203,16 @@ Android 客户端不是另一个 Claude 登录端，而是通过 `claude-bridge`
   <img src="docs/screenshots/android-chat.png" width="34%" alt="Android 会话页">
 </p>
 
-<sub>桌面、CLI 和 Android 截图使用 demo 数据；工作区/控制面板截图因界面包含启动器名称，未放入公开版。</sub>
+<sub>桌面、CLI 和 Android 截图使用 demo 数据；工作区/控制面板截图未放入公开版。</sub>
 
 ## 下载
 
-| 平台 | 文件 | 说明 |
-|---|---|---|
-| macOS 14+ | [claude-panel-macos-0.1.0.dmg](https://github.com/leslie89757/claude-panel/releases/download/v0.1.0/claude-panel-macos-0.1.0.dmg) | Apple Silicon，ad-hoc 签名 |
-| Android 8.0+ | [claude-panel-android-0.1.0-debug.apk](https://github.com/leslie89757/claude-panel/releases/download/v0.1.0/claude-panel-android-0.1.0-debug.apk) | debug 签名 |
+旧版移动端 Release 已移除，请从源码构建：
 
-校验文件：[macOS SHA-256](https://github.com/leslie89757/claude-panel/releases/download/v0.1.0/claude-panel-macos-0.1.0.dmg.sha256) · [Android SHA-256](https://github.com/leslie89757/claude-panel/releases/download/v0.1.0/claude-panel-android-0.1.0-debug.apk.sha256)
+- **macOS**：见下方「快速开始」的 `./build.sh`，产物为 `~/Desktop/Claude 面板.app`（Apple Silicon，ad-hoc 签名；未公证，首次打开可能需要右键选择“打开”或清除 quarantine 属性）。
+- **Android**：见下方「快速开始 → Android」的 `android/build.sh`，产物为 debug 预览 APK。
 
-macOS DMG 未公证。如果 Gatekeeper 阻止打开，右键 App 选择“打开”，或执行：
-
-```bash
-xattr -dr com.apple.quarantine "/Applications/Claude 面板.app"
-```
-
-Android APK 是 debug 预览包；正式分发请自行配置 release 签名。
+构建产物均未公证或使用 release 签名；正式分发请自行配置签名。
 
 ## 架构
 
@@ -268,7 +258,7 @@ macOS 面板和 Android 操作的是同一台 VM、同一套 `~/.claude` 数据�
 
 - macOS 14+。
 - 支持 `prlctl exec` 的 Parallels Desktop。
-- Release 里的 macOS DMG 是 **Apple Silicon（arm64）**；Intel Mac 需要自行从源码构建。
+- macOS 面板按 **Apple Silicon（arm64）** 构建；Intel Mac 需要自行从源码编译。
 - 宿主机用户能执行 `/usr/local/bin/prlctl`，并且能访问 Parallels VM。
 - 端口 `18787` 在局域网内可达（只部署桌面时可忽略）。
 - 如果使用 frp，宿主机需要能访问 frps 服务器。
@@ -325,7 +315,7 @@ LAN_IP=192.168.1.100 FRP_HOST=your.frp.host ./bridge/make-cert.sh
 ### 5. Android（手机端）
 
 - Android 8.0+（API 26）。
-- 从 Release 安装 debug APK，或自行构建：
+- 从源码构建 debug APK：
   - JDK 17
   - Android SDK 35 / build-tools 35
   - Gradle 8.9（或兼容版本）
@@ -409,7 +399,7 @@ LAN_IP=192.168.1.100 FRP_HOST=your.frp.host ./make-cert.sh
 
 ### 3. Android
 
-从 [GitHub Releases](https://github.com/leslie89757/claude-panel/releases/latest) 下载预览 APK，或从源码构建：
+从源码构建预览 APK：
 
 1. 把你的桥接证书放到 `android/app/src/main/res/raw/bridge_cert.pem`。
 2. 在 App 设置里填写桥接地址和 token（默认示例：`https://192.168.1.100:18787`）。
@@ -420,7 +410,7 @@ cd android
 JAVA_HOME=/path/to/jdk17 ANDROID_HOME=/path/to/android-sdk zsh ./build.sh
 ```
 
-APK 输出：`android/app/build/outputs/apk/debug/app-debug.apk`。Release 里的 APK 是 debug 预览包；正式发布请自己签名。
+APK 输出：`android/app/build/outputs/apk/debug/app-debug.apk`。debug 构建是预览包；正式发布请自己签名。
 
 Android 包名仍是 `local.guzq.claudepanel`，这是作者的应用 ID；如果要发布自己的版本，请修改 `applicationId` 和 `namespace`。
 
